@@ -51,7 +51,7 @@ function evaluateSchedule(input) {
       state: "peak",
       prefix: "DeepSeek: ",
       suffix: suffix2,
-      tone: "warning"
+      tone: "peak"
     };
   }
   const next = nextWindow(schedule, nowMs, weekday, dayStartMs);
@@ -214,9 +214,12 @@ async function refreshSchedule(updateCache, signal) {
     draft.fetchedAtMs = Date.now();
   });
 }
+var PEAK_COLOUR = "#f76ecb";
 function toneColour(context, tone) {
   const feedback = context.theme.text.feedback;
   switch (tone) {
+    case "peak":
+      return PEAK_COLOUR;
     case "urgent":
       return feedback.error?.base ?? context.theme.text.base;
     case "warning":

@@ -53,7 +53,7 @@ export declare function evaluateSchedule(input: SidebarLineInput): ScheduleView;
  * end: under five minutes, then under fifteen. `calm` is an off-peak run with
  * room left. `unknown` is not a rate and must not be coloured like one.
  */
-export type LineTone = "urgent" | "warning" | "calm" | "unknown";
+export type LineTone = "peak" | "urgent" | "warning" | "calm" | "unknown";
 /** Below this many minutes left in the current run, it is about to flip. */
 export declare const URGENT_MINUTES = 5;
 /** Below this many minutes left, the flip is close enough to act on. */

@@ -177,9 +177,18 @@ async function refreshSchedule(
  * Theme colour for a tone, so the line follows the reader's theme instead of
  * carrying its own palette.
  */
+/**
+ * Pink for the peak word. The theme carries no pink semantic token, so this is
+ * an explicit constant; every other tone comes from the theme so it follows the
+ * reader's palette.
+ */
+const PEAK_COLOUR = "#f76ecb"
+
 function toneColour(context: Plugin.Context, tone: LineTone) {
   const feedback = context.theme.text.feedback
   switch (tone) {
+    case "peak":
+      return PEAK_COLOUR
     case "urgent":
       return feedback.error?.base ?? context.theme.text.base
     case "warning":

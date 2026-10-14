@@ -65,7 +65,7 @@ Only the state word carries colour; the prefix and the duration stay muted.
 
 | State | Expected colour |
 | --- | --- |
-| `peak` | yellow, always |
+| `peak` | pink, always |
 | `off-peak` with over 15 minutes left in the run | green |
 | `off-peak` with 5–15 minutes left | yellow |
 | `off-peak` with under 5 minutes left | red |

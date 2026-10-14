@@ -50,11 +50,15 @@ muted, so the eye lands on the state rather than on decoration.
 
 | Word | Colour | When |
 | --- | --- | --- |
-| `peak` | yellow | always; a peak window is open right now |
+| `peak` | pink | always; a peak window is open right now |
 | `off-peak` | green | more than 15 minutes left in the current off-peak run |
 | `off-peak` | yellow | 5–15 minutes left |
 | `off-peak` | red | under 5 minutes left |
 | `unknown` | muted | the rate is not confirmed, so it is not coloured like one |
+
+Pink is an explicit constant (`PEAK_COLOUR` in `src/tui.tsx`); the theme carries
+no pink token. Every other colour comes from the theme, so it follows the
+reader's palette.
 
 The countdown that decides the `off-peak` colour is the time left in the current
 off-peak run, which ends when the next peak window **opens** (01:00 or 06:00 UTC).
