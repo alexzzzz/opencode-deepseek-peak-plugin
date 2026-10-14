@@ -28,4 +28,5 @@ No host-boundary test seam exists by decision; the live check is written down in
 The schedule is announced in prose and has already been reworded twice. The live
 test fetches `https://opencode.ai/v2/docs/console/go/` and asserts the parser
 still finds both peak windows. It is excluded from `bun test` on purpose, so a
-docs outage never fails a local build, and CI runs it as an advisory step.
+docs outage never fails a local build; run it yourself with `bun run test:live`
+when you want to check the page.

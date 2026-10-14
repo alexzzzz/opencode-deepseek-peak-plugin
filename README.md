@@ -1,7 +1,5 @@
 # opencode-deepseek-peak-plugin
 
-[![CI](https://github.com/alexzzzz/opencode-deepseek-peak-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/alexzzzz/opencode-deepseek-peak-plugin/actions/workflows/ci.yml)
-
 Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long until that window closes. The schedule comes from [OpenCode's published Go page](https://opencode.ai/v2/docs/console/go/); the plugin never guesses and never carries stale data.
 
 ## Install
