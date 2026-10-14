@@ -120,7 +120,11 @@ check in a live opencode session.
 
 ## License
 
-WTFPL. See [LICENSE](./LICENSE).
+WTFPL v2 (DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE, Version 2, December
+2004). See [LICENSE](./LICENSE).
+
+The package field stays `"license": "WTFPL"` on purpose: the SPDX identifier
+carries no version number, the version lives in the licence text.
 
 ## Troubleshooting
 
