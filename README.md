@@ -65,6 +65,19 @@ The schedule is fetched at most once per day and is not fetched at all if a fres
 
 If your terminal configuration does not mount the sidebar in narrow widths, change the single constant `SIDEBAR_SLOT` in `src/tui.tsx`. It is `sidebar.content` by default. That token is the only place a slot is named; there are no other options.
 
+## Development
+
+```sh
+bun install
+bun test           # fixture suite, no network
+bun run test:live  # live contract test against the real page
+bunx tsc --noEmit
+```
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for the test seam and the rules that
+keep it stable, and [docs/live-check.md](./docs/live-check.md) for the manual
+check in a live opencode session.
+
 ## License
 
 WTFPL. See [LICENSE](./LICENSE).
