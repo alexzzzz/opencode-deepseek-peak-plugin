@@ -5,9 +5,13 @@
   "license": "WTFPL",
   "type": "module",
   "exports": {
-    "./tui": "./src/tui.tsx"
+    "./tui": {
+      "types": "./dist/tui.d.ts",
+      "import": "./dist/tui.js"
+    }
   },
   "files": [
+    "dist",
     "src",
     "README.md",
     "LICENSE"
@@ -31,6 +35,8 @@
     "solid-js"
   ],
   "scripts": {
+    "build": "bun run build.mjs && tsc -p tsconfig.build.json",
+    "prepublishOnly": "bun run build",
     "test": "bun test",
     "test:live": "bun test ./tests/live/contract.live.ts",
     "typecheck": "tsc --noEmit"
@@ -41,11 +47,24 @@
   "peerDependencies": {
     "@opentui/core": ">=0.6.5",
     "@opentui/solid": ">=0.6.5",
-    "solid-js": ">=1.9.0"
+    "solid-js": ">=1.9.12"
+  },
+  "peerDependenciesMeta": {
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@opencode/theme": "2.0.28",
     "@types/bun": "^1.4.3",
+    "esbuild": "^0.28.2",
+    "esbuild-plugin-solid": "^0.6.0",
     "typescript": "^5.9.3"
   },
   "publishConfig": {

@@ -67,6 +67,7 @@ If your terminal configuration does not mount the sidebar in narrow widths, chan
 
 ```sh
 bun install
+bun run build     # bundles src/tui.tsx to dist/tui.js plus type declarations
 bun test           # fixture suite, no network
 bun run test:live  # live contract test against the real page
 bunx tsc --noEmit

@@ -4,10 +4,18 @@ Thanks for taking a look. Two commands cover everything.
 
 ```sh
 bun install        # install dependencies
+bun run build      # bundle src/tui.tsx to dist/tui.js + dist/*.d.ts
 bun test           # the fixture suite, no network
 bun run test:live  # the live contract test, fetches the real OpenCode Go page
 bunx tsc --noEmit  # typecheck against the installed @opencode/plugin types
 ```
+
+`dist/` is committed on purpose: `opencode plugin add github:...` installs straight
+from the repository, so the entry point has to exist without a build step.
+`bun run build` regenerates it, and `prepublishOnly` runs the same command before
+`npm publish`. The bundle keeps `@opencode/plugin`, `@opentui/*` and `solid-js`
+external, because the host supplies those and a second copy would break the
+renderer.
 
 ## What to keep intact
 
