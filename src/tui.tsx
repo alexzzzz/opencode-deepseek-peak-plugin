@@ -20,9 +20,6 @@ export const SIDEBAR_SLOT = "sidebar.content"
 /** Fallback slot used when the sidebar slot does not mount (narrow terminals). */
 export const STATUS_SLOT = "prompt.footer.status"
 
-/** How fast the fallback marker blinks, in milliseconds. */
-export const MARKER_BLINK_MS = 500
-
 /**
  * The opencode versions this plugin supports.
  *
@@ -229,12 +226,8 @@ function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now:
     return "#facc15"
   })
 
-  const [blinkOn, setBlinkOn] = createSignal(true)
-  const timer = setInterval(() => setBlinkOn((value) => !value), MARKER_BLINK_MS)
-  onCleanup(() => clearInterval(timer))
-
   return (
-    <text fg={blinkOn() ? restingColour() : props.context.theme.text.muted}>●</text>
+    <text fg={restingColour()}>●</text>
   )
 }
 
@@ -313,3 +306,4 @@ const mod: Plugin.Definition = {
 }
 
 export default mod
+
