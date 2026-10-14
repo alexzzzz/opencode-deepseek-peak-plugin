@@ -69,3 +69,81 @@ describe("off-peak across the weekend", () => {
     expect(lineAt("2026-10-16T23:00:00Z")).toBe("DeepSeek: off-peak (53h 00m)")
   })
 })
+
+describe("cache age", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000
+  const INSIDE_PEAK = `${MONDAY}T02:16:00Z`
+
+  test("a fresh entry renders the state", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, 60 * 1000)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("no entry at all renders unknown", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, null)).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, null)).toBe("DeepSeek: unknown")
+  })
+
+  test("an entry older than a day is treated as no entry and renders unknown", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, DAY_MS + 1)).toBe("DeepSeek: unknown")
+  })
+
+  test("an entry exactly a day old is still fresh, because only an older one is not", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, DAY_MS)).toBe("DeepSeek: peak (1h 44m)")
+  })
+})
+
+describe("duration formatting", () => {
+  test("under an hour the hours part is omitted entirely", () => {
+    expect(lineAt(`${MONDAY}T03:16:00Z`)).toBe("DeepSeek: peak (44m)")
+    expect(lineAt(`${MONDAY}T03:55:00Z`)).toBe("DeepSeek: peak (5m)")
+  })
+
+  test("an exact hour shows zero-padded minutes, so it is not a rounded figure", () => {
+    expect(lineAt(`${MONDAY}T02:00:00Z`)).toBe("DeepSeek: peak (2h 00m)")
+    expect(lineAt(`${MONDAY}T07:00:00Z`)).toBe("DeepSeek: peak (3h 00m)")
+  })
+
+  test("a part-minute remainder rounds up", () => {
+    expect(lineAt(`${MONDAY}T03:16:00.001Z`)).toBe("DeepSeek: peak (44m)")
+    expect(lineAt(`${MONDAY}T01:59:59Z`)).toBe("DeepSeek: peak (2h 01m)")
+  })
+
+  test("a remainder under a minute rounds up to one, never to zero", () => {
+    expect(lineAt(`${MONDAY}T03:59:59.999Z`)).toBe("DeepSeek: peak (1m)")
+    expect(lineAt(`${MONDAY}T09:59:59.999Z`)).toBe("DeepSeek: peak (1m)")
+  })
+
+  test("a remainder that rounds up past an hour becomes that hour", () => {
+    expect(lineAt(`${MONDAY}T03:00:30Z`)).toBe("DeepSeek: peak (1h 00m)")
+  })
+})
+
+describe("page parse", () => {
+  const INSIDE_PEAK = `${MONDAY}T02:16:00Z`
+
+  test("a page carrying only the pricing tables renders unknown", () => {
+    const tablesOnly = `<p>Models reached through OpenCode Go are billed at two rates.</p>
+      <div data-plan-tabs="flash"><table><tbody>
+        <tr><td>Input (Peak)</td><td>$0.28 / 1M</td></tr>
+        <tr><td>Input (Off-Peak)</td><td>$0.14 / 1M</td></tr>
+      </tbody></table></div>`
+    expect(lineAt(INSIDE_PEAK, tablesOnly)).toBe("DeepSeek: unknown")
+  })
+
+  test("a page whose peak sentence is reworded renders unknown rather than a guess", () => {
+    const reworded = `<p><strong>DeepSeek:</strong> Peak pricing applies from 01:00 to 04:00
+      and 06:00 to 10:00 UTC on Monday through Friday; every other hour is discounted.</p>`
+    expect(lineAt(INSIDE_PEAK, reworded)).toBe("DeepSeek: unknown")
+  })
+
+  test("a sentence split across markup and a line break still renders", () => {
+    const wrapped = `<p><strong>DeepSeek:</strong> Peak hours are 01:00-04:00 and 06:00-10:00
+      UTC, Monday through Friday; all other hours are Off-Peak.</p>`
+    expect(lineAt(INSIDE_PEAK, wrapped)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("a page naming different models still renders, because the roster rotates", () => {
+    const rotated = PAGE.replace("DeepSeek V4.1 Flash / V4 Pro:", "DeepSeek V5 Turbo:")
+    expect(lineAt(INSIDE_PEAK, rotated)).toBe("DeepSeek: peak (1h 44m)")
+  })
+})
