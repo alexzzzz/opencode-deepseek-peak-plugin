@@ -43,9 +43,33 @@ DeepSeek: unknown
 - `off-peak` — an off-peak rate is in effect now. The figure is how long remains until the next peak window ends, including across weekends and evenings.
 - `unknown` — the schedule could not be confirmed (see Reliability).
 
+## Colour
+
+Only the state word is coloured. The `DeepSeek: ` prefix and the duration stay
+muted, so the eye lands on the state rather than on decoration.
+
+| Word | Colour | When |
+| --- | --- | --- |
+| `peak` | yellow | always; a peak window is open right now |
+| `off-peak` | green | more than 15 minutes left in the current off-peak run |
+| `off-peak` | yellow | 5–15 minutes left |
+| `off-peak` | red | under 5 minutes left |
+| `unknown` | muted | the rate is not confirmed, so it is not coloured like one |
+
+The countdown that decides the `off-peak` colour is the time left in the current
+off-peak run, which ends when the next peak window **opens** (01:00 or 06:00 UTC).
+The figure in brackets is different: it counts to when that window **closes**.
+
 ## Where it appears
 
-The sidebar only. It does not replace your prompt, footer, or anything else, and the plugin registers no commands, keybindings, routes, or dialogs.
+The sidebar, as one appended line. It does not replace your prompt, footer, or
+anything else, and the plugin registers no commands, keybindings, routes, or
+dialogs.
+
+When the sidebar does not mount — a narrow terminal under the host's automatic
+sidebar mode — the line is replaced by a single coloured dot in the prompt
+footer status row (`prompt.footer.status`), coloured by the rules above. The
+word is not repeated there, only the dot.
 
 ## Where the schedule comes from
 
@@ -61,7 +85,20 @@ The schedule is fetched at most once per day and is not fetched at all if a fres
 
 ## Moving the line
 
-If your terminal configuration does not mount the sidebar in narrow widths, change the single constant `SIDEBAR_SLOT` in `src/tui.tsx`. It is `sidebar.content` by default. That token is the only place a slot is named; there are no other options.
+Two constants in `src/tui.tsx` name every slot, and nothing else names one:
+
+- `SIDEBAR_SLOT` is `"sidebar.content"`, where the line lives.
+- `STATUS_SLOT` is `"prompt.footer.status"`, where the fallback dot lives.
+
+If your terminal configuration does not mount the sidebar in narrow widths,
+change `SIDEBAR_SLOT` to another valid slot name — a one-token change. There are
+no other options.
+
+## Supported opencode versions
+
+`>=2.0.0 <3.0.0`. The host reads no plugin version field, so `setup` checks
+`context.app.version` and throws a readable error on anything outside that range
+rather than rendering a rate from an API it has not been reasoned about.
 
 ## Development
 
@@ -84,5 +121,6 @@ WTFPL. See [LICENSE](./LICENSE).
 ## Troubleshooting
 
 - The line says `unknown`: confirm `opencode.ai` is reachable from the machine running opencode. The plugin writes nothing to the terminal, so check connectivity with `curl` or your browser. A cached entry older than 24 hours also renders `unknown`.
+- The sidebar line never appears, at any width: the plugin probably is not loaded. Follow step 1 of [docs/live-check.md](./docs/live-check.md), which explains why a bare path in `plugins` is not enough for a TUI-only package.
 - Switching models does not change the state, because both DeepSeek models share one schedule.
 - The plugin does not name a specific model: the roster has rotated more than once and the plugin follows the page, not a model name.

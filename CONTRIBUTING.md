@@ -21,15 +21,23 @@ renderer.
 
 The feature is tested at exactly one seam: `renderSidebarLine({ body, now, cacheAgeMs })`
 in `src/peak-line.ts` returns the line a reader would see. Tests assert on that
-string and nothing else. Keep it that way when you change behaviour: add a case
-to `tests/peak-line.test.ts` that fails before your change and passes after it.
+string, and on the colour that goes with it, never on internal objects or call
+order. Keep it that way when you change behaviour: add a case to
+`tests/peak-line.test.ts` that fails before your change and passes after it.
+
+`evaluateSchedule()` is the same evaluation, returning the line plus the pieces
+the wiring needs — the prefix, the state word, the duration, and the tone that
+drives the colour. It calls the same internals; it is not a second source of
+truth. The tests assert that the pieces concatenate back into the line.
 
 The current time is a parameter of the seam, never an internal clock call. That
 is what keeps every test deterministic and identical on Windows, macOS and Linux.
 
-`src/tui.tsx` is wiring only: storage, one fetch, one 30-second tick, one slot.
-No host-boundary test seam exists by decision; the live check is written down in
-`docs/live-check.md` instead.
+`src/tui.tsx` is wiring only: storage, one fetch, one 30-second tick, two slots,
+a mount detector that decides whether the sidebar line or the footer dot is
+shown, and the theme lookup that maps a tone to a colour. No host-boundary test
+seam exists by decision; the live check is written down in `docs/live-check.md`
+instead.
 
 ## Live contract test
 

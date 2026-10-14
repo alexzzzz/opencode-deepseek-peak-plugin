@@ -1,31 +1,49 @@
 # Live-session verification
 
-These steps cannot be run in the test suite; they require a real `opencode` TUI.
-Nothing below was performed by an agent — run them by hand.
+These steps need a real `opencode` TUI, so they cannot run in the test suite.
+Steps 1–5 were not run by an agent; run them by hand.
 
 ## 1. Install the working copy locally
 
-Add the absolute path of this checkout to the terminal client plugin list.
+A bare path in the `plugins` array is not enough for a TUI-only package: the
+host expects a server entry next to the TUI entry, and this package ships
+`tui` only. What works is a two-file shim in the plugin directory, which
+re-exports the working copy so edits show up on the next restart.
 
-Unix (`~/.config/opencode/cli.json` or `~/.config/opencode/opencode.json`):
+Unix (`~/.config/opencode/plugins/dspeak/`):
 
-```json
-{
-  "plugins": ["/absolute/path/to/opencode-deepseek-peak-plugin"]
-}
+```sh
+mkdir -p ~/.config/opencode/plugins/dspeak
 ```
 
-Windows (`%APPDATA%\opencode\cli.json`):
+`~/.config/opencode/plugins/dspeak/index.ts`:
 
-```json
-{
-  "plugins": ["G:/repos/opencode-deepseek-peak-plugin"]
-}
+```ts
+import { Plugin } from "@opencode/plugin"
+export default Plugin.define({ id: "alexzzzz.deepseek-peak.server", async setup() {} })
 ```
 
-Then restart `opencode`.
+`~/.config/opencode/plugins/dspeak/tui.tsx`:
 
-Expected: `opencode` starts without a crash and `bun test` in the checkout stays green.
+```tsx
+/** @jsxImportSource @opentui/solid */
+export { default } from "/absolute/path/to/opencode-deepseek-peak-plugin/src/tui.tsx"
+```
+
+On Windows the same two files go under `C:\Users\<you>\.config\opencode\plugins\dspeak\`,
+with the checkout path in the re-export, for example:
+
+```tsx
+/** @jsxImportSource @opentui/solid */
+export { default } from "G:/repos/opencode-deepseek-peak-plugin/src/tui.tsx"
+```
+
+Then restart `opencode`. Expected: it starts without a crash, and `bun test` in
+the checkout stays green.
+
+Note the single-line jsx pragma. A multi-line leading block comment makes Bun
+read the import source as `"@opentui/solid\n/jsx-dev-runtime"` and the module
+fails to load before `setup` runs.
 
 ## 2. Find the line
 
@@ -39,27 +57,51 @@ DeepSeek: off-peak (Nh MMm)
 DeepSeek: unknown
 ```
 
-Failure: no line, or more than one line, or a line containing a model name.
+Failure: no line, more than one line, or a line containing a model name.
 
-## 3. Narrow-terminal sub-test
+## 3. Check the colour
 
-Shrink the terminal width below where the sidebar shows.
+Only the state word carries colour; the prefix and the duration stay muted.
 
-Expected: the line disappears exactly when the sidebar stops mounting.
+| State | Expected colour |
+| --- | --- |
+| `peak` | yellow, always |
+| `off-peak` with over 15 minutes left in the run | green |
+| `off-peak` with 5–15 minutes left | yellow |
+| `off-peak` with under 5 minutes left | red |
+| `unknown` | muted |
 
-If it does: `SIDEBAR_SLOT` in `src/tui.tsx` is not mounting under the automatic sidebar mode — change it to another valid slot (one token) and repeat.
+The countdown behind the colour is the time left until the next peak window
+*opens*; the figure in brackets counts until that window *closes*. To see the
+yellow and red states without waiting, check the clock against 01:00 and 06:00
+UTC: the five minutes before either is red, the fifteen before that is yellow.
 
-## 4. Reload sub-test
+## 4. Narrow-terminal sub-test
+
+Shrink the terminal until the sidebar stops mounting.
+
+Expected: the sidebar line disappears and a single coloured dot appears in the
+prompt footer status row instead, coloured by the same rules.
+
+Failure: both are visible at once, or neither. If the dot never appears, the
+mount detector in `src/tui.tsx` did not see the sidebar unmount; if the line is
+always gone, `SIDEBAR_SLOT` does not mount under this terminal configuration and
+should change to another valid slot name (one token).
+
+## 5. Reload sub-test
 
 Run `opencode` twice in quick succession.
 
-Expected: the second start shows a single line only; no duplicate timers. Re-run `bun test` after each run — it must stay green.
+Expected: the second start shows a single line only; no duplicate timers. Re-run
+`bun test` after each run — it must stay green.
 
-## 5. Outage sub-test
+## 6. Outage sub-test
 
-Block `opencode.ai` (for example via `/etc/hosts`: `127.0.0.1 opencode.ai`) or a firewall, after deleting or ageing the cache, then restart `opencode`.
+Block `opencode.ai` (for example via `/etc/hosts`: `127.0.0.1 opencode.ai`) or a
+firewall, after deleting or ageing the cache, then restart `opencode`.
 
-Expected: the line reads `DeepSeek: unknown`, never a stale figure or an exception.
+Expected: the line reads `DeepSeek: unknown`, never a stale figure or an
+exception.
 
 Restore the hosts entry (or firewall rule) afterwards.
 
@@ -68,5 +110,5 @@ Restore the hosts entry (or firewall rule) afterwards.
 | Check | Automated | Performed by agent |
 | --- | --- | --- |
 | `bunx tsc --noEmit`, `bun test` | yes | yes |
-| live contract (`bun run test:live`) | yes, network-dependent | not this run |
-| Steps 1–5 above | no | no — maintainer runs them |
+| live contract (`bun run test:live`) | yes, network-dependent | yes |
+| Steps 1–6 above | no | no — maintainer runs them |
