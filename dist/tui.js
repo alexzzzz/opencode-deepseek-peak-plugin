@@ -51,7 +51,7 @@ function evaluateSchedule(input) {
       state: "peak",
       prefix: "DeepSeek: ",
       suffix: suffix2,
-      tone: "urgent"
+      tone: "warning"
     };
   }
   const next = nextWindow(schedule, nowMs, weekday, dayStartMs);

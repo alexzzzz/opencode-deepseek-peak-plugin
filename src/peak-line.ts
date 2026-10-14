@@ -82,7 +82,7 @@ export interface ScheduleView {
  * The schedule at a moment: the rendered line, plus the parts the wiring
  * needs to colour the state word on its own.
  *
- * `peak` means a peak window is open right now, so the word is always urgent.
+ * `peak` means a peak window is open right now, so the word is always yellow.
  * An `off-peak` word escalates as the off-peak run itself ends, which is when
  * the next peak window *opens* — not when it closes, which is the figure the
  * line shows.
@@ -115,7 +115,7 @@ export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
       state: "peak",
       prefix: "DeepSeek: ",
       suffix,
-      tone: "urgent",
+      tone: "warning",
     }
   }
 

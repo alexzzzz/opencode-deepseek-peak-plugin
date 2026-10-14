@@ -159,9 +159,9 @@ describe("line tone", () => {
     return evaluateSchedule({ body, now: new Date(iso), cacheAgeMs }).tone
   }
 
-  test("a peak window is always urgent, whatever is left of it", () => {
-    expect(toneAt(`${MONDAY}T02:16:00Z`)).toBe("urgent")
-    expect(toneAt(`${MONDAY}T03:59:00Z`)).toBe("urgent")
+  test("a peak window is always yellow, whatever is left of it", () => {
+    expect(toneAt(`${MONDAY}T02:16:00Z`)).toBe("warning")
+    expect(toneAt(`${MONDAY}T03:59:00Z`)).toBe("warning")
   })
 
   test("an off-peak run turns yellow under fifteen minutes and red under five", () => {
