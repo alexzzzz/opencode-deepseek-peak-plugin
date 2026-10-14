@@ -9,7 +9,7 @@
 import { createMemo, createSignal } from "solid-js"
 import type { Plugin } from "@opencode/plugin/tui"
 
-import { MAX_CACHE_AGE_MS, renderSidebarLine } from "./peak-line.js"
+import { MAX_CACHE_AGE_MS, renderSidebarLine, UNKNOWN_LINE } from "./peak-line.js"
 
 /**
  * The only place a render slot is named. Moving the line to another slot is a
@@ -153,6 +153,15 @@ async function refreshSchedule(
     throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`)
   }
   const body = await response.text()
+
+  // Only cache when the body actually carries a parseable schedule. A 2xx
+  // page that no longer matches the sentence is not a *verified* schedule
+  // (the spec: durable storage holds the last verified schedule). Caching it
+  // would mark an unverified body fresh for 24 h and show `unknown` all day.
+  if (renderSidebarLine({ body, now: new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
+    throw new Error("opencode-deepseek-peak-plugin: page no longer carries a parseable peak-hours sentence.")
+  }
+
   await updateCache((draft) => {
     draft.body = body
     draft.fetchedAtMs = Date.now()

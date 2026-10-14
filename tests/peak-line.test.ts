@@ -146,4 +146,10 @@ describe("page parse", () => {
     const rotated = PAGE.replace("DeepSeek V4.1 Flash / V4 Pro:", "DeepSeek V5 Turbo:")
     expect(lineAt(INSIDE_PEAK, rotated)).toBe("DeepSeek: peak (1h 44m)")
   })
+
+  test("a rule naming a single weekday applies on that weekday only", () => {
+    const singleDay = PAGE.replace("Monday through Friday", "Tuesday through Tuesday")
+    expect(lineAt("2026-10-13T02:16:00Z", singleDay)).toBe("DeepSeek: peak (1h 44m)")
+    expect(lineAt("2026-10-12T02:16:00Z", singleDay)).not.toBe("DeepSeek: peak (1h 44m)")
+  })
 })

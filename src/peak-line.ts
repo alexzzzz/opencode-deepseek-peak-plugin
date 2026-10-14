@@ -6,7 +6,7 @@
  * line on Windows, macOS and Linux.
  */
 
-const UNKNOWN_LINE = "DeepSeek: unknown"
+export const UNKNOWN_LINE = "DeepSeek: unknown"
 
 /**
  * A cache entry older than this is treated as no entry at all.
@@ -111,6 +111,11 @@ function parseSchedule(html: string): Schedule | null {
 
 /** The days from `from` to `to` inclusive, wrapping at the end of the week. */
 function weekdayRange(from: number, to: number): ReadonlySet<number> {
+  // A single-day qualifier (one weekday named only) is a degenerate range
+  // covering exactly that day. The `through`/`to`/`-` list form does not
+  // appear that way in the published page, but a same-day rule must not expand
+  // to the whole week.
+  if (from === to) return new Set([from])
   const days = new Set<number>()
   let day = from
   do {
