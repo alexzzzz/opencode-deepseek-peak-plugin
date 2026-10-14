@@ -10,7 +10,7 @@ const PAGE = readFileSync(fileURLToPath(new URL("./fixtures/console-go.html", im
 /** A cache entry an hour old is comfortably fresh. */
 const FRESH_MS = 60 * 60 * 1000
 
-/** Monday 12 October 2026, the weekday the captured page describes. */
+/** Monday 12 October 2026, a weekday the captured page describes. */
 const MONDAY = "2026-10-12"
 
 function lineAt(iso: string, body: string | null = PAGE, cacheAgeMs: number | null = FRESH_MS) {
