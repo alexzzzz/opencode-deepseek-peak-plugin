@@ -1,0 +1,149 @@
+import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+
+import { renderSidebarLine } from "../src/peak-line"
+
+/** Trimmed capture of https://opencode.ai/v2/docs/console/go/ as served on 2026-10-14. */
+const PAGE = readFileSync(fileURLToPath(new URL("./fixtures/console-go.html", import.meta.url)), "utf8")
+
+/** A cache entry an hour old is comfortably fresh. */
+const FRESH_MS = 60 * 60 * 1000
+
+/** Monday 12 October 2026, a weekday the captured page describes. */
+const MONDAY = "2026-10-12"
+
+function lineAt(iso: string, body: string | null = PAGE, cacheAgeMs: number | null = FRESH_MS) {
+  return renderSidebarLine({ body, now: new Date(iso), cacheAgeMs })
+}
+
+describe("state evaluation", () => {
+  test("a moment inside the first peak window reads peak with the time left in it", () => {
+    expect(lineAt(`${MONDAY}T02:16:00Z`)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("a moment inside the second peak window reads peak with the time left in it", () => {
+    expect(lineAt(`${MONDAY}T07:30:00Z`)).toBe("DeepSeek: peak (2h 30m)")
+  })
+
+  test("the instant a window opens is already peak", () => {
+    expect(lineAt(`${MONDAY}T01:00:00Z`)).toBe("DeepSeek: peak (3h 00m)")
+    expect(lineAt(`${MONDAY}T06:00:00Z`)).toBe("DeepSeek: peak (4h 00m)")
+  })
+
+  test("the instant a window closes is already off-peak, counting to the next window", () => {
+    expect(lineAt(`${MONDAY}T04:00:00Z`)).toBe("DeepSeek: off-peak (6h 00m)")
+    expect(lineAt(`${MONDAY}T10:00:00Z`)).toBe("DeepSeek: off-peak (18h 00m)")
+  })
+
+  test("the gap between the two windows is off-peak, counting to the end of the second", () => {
+    expect(lineAt(`${MONDAY}T05:00:00Z`)).toBe("DeepSeek: off-peak (5h 00m)")
+  })
+
+  test("before the first window of the day, off-peak counts to the end of that window", () => {
+    expect(lineAt(`${MONDAY}T00:30:00Z`)).toBe("DeepSeek: off-peak (3h 30m)")
+  })
+
+  test("late in the weekday, off-peak counts across midnight to tomorrow morning", () => {
+    expect(lineAt(`${MONDAY}T13:00:00Z`)).toBe("DeepSeek: off-peak (15h 00m)")
+  })
+})
+
+describe("off-peak across the weekend", () => {
+  // Saturday 17 and Sunday 18 October 2026. The captured page says weekends are
+  // off-peak, so the countdown must skip them rather than land inside one.
+
+  test("on a Saturday, off-peak counts to Monday morning", () => {
+    expect(lineAt("2026-10-17T12:00:00Z")).toBe("DeepSeek: off-peak (40h 00m)")
+  })
+
+  test("on a Sunday, off-peak counts to Monday morning", () => {
+    expect(lineAt("2026-10-18T09:00:00Z")).toBe("DeepSeek: off-peak (19h 00m)")
+  })
+
+  test("on a Sunday evening, off-peak counts to Monday morning", () => {
+    expect(lineAt("2026-10-18T23:30:00Z")).toBe("DeepSeek: off-peak (4h 30m)")
+  })
+
+  test("on a Friday evening, off-peak skips the whole weekend and counts to Monday", () => {
+    expect(lineAt("2026-10-16T23:00:00Z")).toBe("DeepSeek: off-peak (53h 00m)")
+  })
+})
+
+describe("cache age", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000
+  const INSIDE_PEAK = `${MONDAY}T02:16:00Z`
+
+  test("a fresh entry renders the state", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, 60 * 1000)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("no entry at all renders unknown", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, null)).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, null)).toBe("DeepSeek: unknown")
+  })
+
+  test("an entry older than a day is treated as no entry and renders unknown", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, DAY_MS + 1)).toBe("DeepSeek: unknown")
+  })
+
+  test("an entry exactly a day old is still fresh, because only an older one is not", () => {
+    expect(lineAt(INSIDE_PEAK, PAGE, DAY_MS)).toBe("DeepSeek: peak (1h 44m)")
+  })
+})
+
+describe("duration formatting", () => {
+  test("under an hour the hours part is omitted entirely", () => {
+    expect(lineAt(`${MONDAY}T03:16:00Z`)).toBe("DeepSeek: peak (44m)")
+    expect(lineAt(`${MONDAY}T03:55:00Z`)).toBe("DeepSeek: peak (5m)")
+  })
+
+  test("an exact hour shows zero-padded minutes, so it is not a rounded figure", () => {
+    expect(lineAt(`${MONDAY}T02:00:00Z`)).toBe("DeepSeek: peak (2h 00m)")
+    expect(lineAt(`${MONDAY}T07:00:00Z`)).toBe("DeepSeek: peak (3h 00m)")
+  })
+
+  test("a part-minute remainder rounds up", () => {
+    expect(lineAt(`${MONDAY}T03:16:00.001Z`)).toBe("DeepSeek: peak (44m)")
+    expect(lineAt(`${MONDAY}T01:59:59Z`)).toBe("DeepSeek: peak (2h 01m)")
+  })
+
+  test("a remainder under a minute rounds up to one, never to zero", () => {
+    expect(lineAt(`${MONDAY}T03:59:59.999Z`)).toBe("DeepSeek: peak (1m)")
+    expect(lineAt(`${MONDAY}T09:59:59.999Z`)).toBe("DeepSeek: peak (1m)")
+  })
+
+  test("a remainder that rounds up past an hour becomes that hour", () => {
+    expect(lineAt(`${MONDAY}T03:00:30Z`)).toBe("DeepSeek: peak (1h 00m)")
+  })
+})
+
+describe("page parse", () => {
+  const INSIDE_PEAK = `${MONDAY}T02:16:00Z`
+
+  test("a page carrying only the pricing tables renders unknown", () => {
+    const tablesOnly = `<p>Models reached through OpenCode Go are billed at two rates.</p>
+      <div data-plan-tabs="flash"><table><tbody>
+        <tr><td>Input (Peak)</td><td>$0.28 / 1M</td></tr>
+        <tr><td>Input (Off-Peak)</td><td>$0.14 / 1M</td></tr>
+      </tbody></table></div>`
+    expect(lineAt(INSIDE_PEAK, tablesOnly)).toBe("DeepSeek: unknown")
+  })
+
+  test("a page whose peak sentence is reworded renders unknown rather than a guess", () => {
+    const reworded = `<p><strong>DeepSeek:</strong> Peak pricing applies from 01:00 to 04:00
+      and 06:00 to 10:00 UTC on Monday through Friday; every other hour is discounted.</p>`
+    expect(lineAt(INSIDE_PEAK, reworded)).toBe("DeepSeek: unknown")
+  })
+
+  test("a sentence split across markup and a line break still renders", () => {
+    const wrapped = `<p><strong>DeepSeek:</strong> Peak hours are 01:00-04:00 and 06:00-10:00
+      UTC, Monday through Friday; all other hours are Off-Peak.</p>`
+    expect(lineAt(INSIDE_PEAK, wrapped)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("a page naming different models still renders, because the roster rotates", () => {
+    const rotated = PAGE.replace("DeepSeek V4.1 Flash / V4 Pro:", "DeepSeek V5 Turbo:")
+    expect(lineAt(INSIDE_PEAK, rotated)).toBe("DeepSeek: peak (1h 44m)")
+  })
+})
