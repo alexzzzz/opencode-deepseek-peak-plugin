@@ -71,8 +71,9 @@ Only the state word carries colour; the prefix and the duration stay muted.
 | `off-peak` with under 5 minutes left | red |
 | `unknown` | muted |
 
-The countdown behind the colour is the time left until the next peak window
-*opens*; the figure in brackets counts until that window *closes*. To see the
+The colour and the figure in brackets read the same quantity: the time left in
+the run that is in effect now. For `off-peak` that run ends when the next peak
+window opens. To see the
 yellow and red states without waiting, check the clock against 01:00 and 06:00
 UTC: the five minutes before either is red, the fifteen before that is yellow.
 

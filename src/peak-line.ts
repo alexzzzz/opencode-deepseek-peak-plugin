@@ -82,10 +82,12 @@ export interface ScheduleView {
  * The schedule at a moment: the rendered line, plus the parts the wiring
  * needs to colour the state word on its own.
  *
- * `peak` means a peak window is open right now, so the word is always yellow.
- * An `off-peak` word escalates as the off-peak run itself ends, which is when
- * the next peak window *opens* — not when it closes, which is the figure the
- * line shows.
+ * `peak` means a peak window is open right now, so the word carries the pink
+ * peak tone.
+ * The figure in brackets and the colour read the same quantity in both states:
+ * the time left in the run that is in effect now. For `peak` that is the rest
+ * of the open window; for `off-peak` it is the run up to the next peak window
+ * opening, which is where the rate changes.
  */
 export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
   const unknown: ScheduleView = {
@@ -121,14 +123,17 @@ export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
 
   const next = nextWindow(schedule, nowMs, weekday, dayStartMs)
   if (next === null) return unknown
-  const nextEndMs = next.startMs + (next.window.endMin - next.window.startMin) * MINUTE_MS
-  const suffix = ` (${formatDuration(nextEndMs - nowMs)})`
+  // The current off-peak run ends where the next peak window opens, which is
+  // the moment the rate changes. Same quantity the colour escalates on, so the
+  // figure in brackets and the colour of the word never disagree.
+  const msUntilChange = next.startMs - nowMs
+  const suffix = ` (${formatDuration(msUntilChange)})`
   return {
     line: `DeepSeek: off-peak${suffix}`,
     state: "off-peak",
     prefix: "DeepSeek: ",
     suffix,
-    tone: toneForRunOut((next.startMs - nowMs) / MINUTE_MS),
+    tone: toneForRunOut(msUntilChange / MINUTE_MS),
   }
 }
 

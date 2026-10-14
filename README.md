@@ -1,6 +1,6 @@
 # opencode-deepseek-peak-plugin
 
-Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long until that window closes. The schedule comes from [OpenCode's published Go page](https://opencode.ai/v2/docs/console/go/); the plugin never guesses and never carries stale data.
+Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long remains until the rate changes. The schedule comes from [OpenCode's published Go page](https://opencode.ai/v2/docs/console/go/); the plugin never guesses and never carries stale data.
 
 ## Install
 
@@ -40,8 +40,12 @@ DeepSeek: unknown
 ```
 
 - `peak` — a peak rate window is in effect now. The figure is how long remains until it closes.
-- `off-peak` — an off-peak rate is in effect now. The figure is how long remains until the next peak window ends, including across weekends and evenings.
+- `off-peak` — an off-peak rate is in effect now. The figure is how long remains until the rate changes, which is when the next peak window opens, including across nights and weekends.
 - `unknown` — the schedule could not be confirmed (see Reliability).
+
+The figure is always a duration, never a clock time. It counts the run that is in
+effect now: the rest of the open window for `peak`, and the run up to the next
+rate change for `off-peak`.
 
 ## Colour
 
@@ -60,9 +64,10 @@ Pink is an explicit constant (`PEAK_COLOUR` in `src/tui.tsx`); the theme carries
 no pink token. Every other colour comes from the theme, so it follows the
 reader's palette.
 
-The countdown that decides the `off-peak` colour is the time left in the current
-off-peak run, which ends when the next peak window **opens** (01:00 or 06:00 UTC).
-The figure in brackets is different: it counts to when that window **closes**.
+The figure in brackets and the colour read the same quantity: the time left in
+the run that is in effect now. So `DeepSeek: off-peak (12h 00m)` is green, and
+`DeepSeek: off-peak (11m)` is yellow, because both are 12 hours and 11 minutes
+away from a rate change.
 
 ## Where it appears
 

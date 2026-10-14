@@ -31,21 +31,22 @@ describe("state evaluation", () => {
     expect(lineAt(`${MONDAY}T06:00:00Z`)).toBe("DeepSeek: peak (4h 00m)")
   })
 
-  test("the instant a window closes is already off-peak, counting to the next window", () => {
-    expect(lineAt(`${MONDAY}T04:00:00Z`)).toBe("DeepSeek: off-peak (6h 00m)")
-    expect(lineAt(`${MONDAY}T10:00:00Z`)).toBe("DeepSeek: off-peak (18h 00m)")
+  test("the instant a window closes is already off-peak, counting to the next rate change", () => {
+    expect(lineAt(`${MONDAY}T04:00:00Z`)).toBe("DeepSeek: off-peak (2h 00m)")
+    expect(lineAt(`${MONDAY}T10:00:00Z`)).toBe("DeepSeek: off-peak (15h 00m)")
   })
 
-  test("the gap between the two windows is off-peak, counting to the end of the second", () => {
-    expect(lineAt(`${MONDAY}T05:00:00Z`)).toBe("DeepSeek: off-peak (5h 00m)")
+  test("the gap between the two windows is off-peak, counting to the second window opening", () => {
+    expect(lineAt(`${MONDAY}T05:00:00Z`)).toBe("DeepSeek: off-peak (1h 00m)")
   })
 
-  test("before the first window of the day, off-peak counts to the end of that window", () => {
-    expect(lineAt(`${MONDAY}T00:30:00Z`)).toBe("DeepSeek: off-peak (3h 30m)")
+  test("before the first window of the day, off-peak counts to that window opening", () => {
+    expect(lineAt(`${MONDAY}T00:30:00Z`)).toBe("DeepSeek: off-peak (30m)")
   })
 
   test("late in the weekday, off-peak counts across midnight to tomorrow morning", () => {
-    expect(lineAt(`${MONDAY}T13:00:00Z`)).toBe("DeepSeek: off-peak (15h 00m)")
+    expect(lineAt(`${MONDAY}T13:00:00Z`)).toBe("DeepSeek: off-peak (12h 00m)")
+    expect(lineAt(`${MONDAY}T23:00:00Z`)).toBe("DeepSeek: off-peak (2h 00m)")
   })
 })
 
@@ -54,19 +55,19 @@ describe("off-peak across the weekend", () => {
   // off-peak, so the countdown must skip them rather than land inside one.
 
   test("on a Saturday, off-peak counts to Monday morning", () => {
-    expect(lineAt("2026-10-17T12:00:00Z")).toBe("DeepSeek: off-peak (40h 00m)")
+    expect(lineAt("2026-10-17T12:00:00Z")).toBe("DeepSeek: off-peak (37h 00m)")
   })
 
   test("on a Sunday, off-peak counts to Monday morning", () => {
-    expect(lineAt("2026-10-18T09:00:00Z")).toBe("DeepSeek: off-peak (19h 00m)")
+    expect(lineAt("2026-10-18T09:00:00Z")).toBe("DeepSeek: off-peak (16h 00m)")
   })
 
   test("on a Sunday evening, off-peak counts to Monday morning", () => {
-    expect(lineAt("2026-10-18T23:30:00Z")).toBe("DeepSeek: off-peak (4h 30m)")
+    expect(lineAt("2026-10-18T23:30:00Z")).toBe("DeepSeek: off-peak (1h 30m)")
   })
 
   test("on a Friday evening, off-peak skips the whole weekend and counts to Monday", () => {
-    expect(lineAt("2026-10-16T23:00:00Z")).toBe("DeepSeek: off-peak (53h 00m)")
+    expect(lineAt("2026-10-16T23:00:00Z")).toBe("DeepSeek: off-peak (50h 00m)")
   })
 })
 

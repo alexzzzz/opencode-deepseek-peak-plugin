@@ -56,14 +56,14 @@ function evaluateSchedule(input) {
   }
   const next = nextWindow(schedule, nowMs, weekday, dayStartMs);
   if (next === null) return unknown;
-  const nextEndMs = next.startMs + (next.window.endMin - next.window.startMin) * MINUTE_MS;
-  const suffix = ` (${formatDuration(nextEndMs - nowMs)})`;
+  const msUntilChange = next.startMs - nowMs;
+  const suffix = ` (${formatDuration(msUntilChange)})`;
   return {
     line: `DeepSeek: off-peak${suffix}`,
     state: "off-peak",
     prefix: "DeepSeek: ",
     suffix,
-    tone: toneForRunOut((next.startMs - nowMs) / MINUTE_MS)
+    tone: toneForRunOut(msUntilChange / MINUTE_MS)
   };
 }
 function parseSchedule(html) {
