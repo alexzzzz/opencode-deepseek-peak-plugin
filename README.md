@@ -1,26 +1,29 @@
 # opencode-deepseek-peak-plugin
 
-Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long until that window closes.
+[![CI](https://github.com/alexzzzz/opencode-deepseek-peak-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/alexzzzz/opencode-deepseek-peak-plugin/actions/workflows/ci.yml)
+
+Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long until that window closes. The schedule comes from [OpenCode's published Go page](https://opencode.ai/v2/docs/console/go/); the plugin never guesses and never carries stale data.
 
 ## Install
 
-By package name:
+The package is not on npm yet. Install from the repository:
 
 ```sh
-opencode plugin add opencode-deepseek-peak-plugin
+opencode plugin add github:alexzzzz/opencode-deepseek-peak-plugin
 ```
 
-Or add it to the `plugins` array in `opencode.json` (or `opencode.jsonc`, or `cli.json`):
+Or add the repository to the `plugins` array in `opencode.json` (or `opencode.jsonc`, or `cli.json`):
 
 ```json
 {
-  "plugins": ["opencode-deepseek-peak-plugin"]
+  "plugins": ["github:alexzzzz/opencode-deepseek-peak-plugin"]
 }
 ```
 
-For a reproducible install, pin the version:
+Once published, installing by package name works:
 
 ```sh
+opencode plugin add opencode-deepseek-peak-plugin
 opencode plugin add opencode-deepseek-peak-plugin@0.1.0
 ```
 
@@ -39,7 +42,7 @@ DeepSeek: unknown
 ```
 
 - `peak` — a peak rate window is in effect now. The figure is how long remains until it closes.
-- `off-peak` — an off-peak rate is in effect now. The figure is how long remains until the next peak window closes.
+- `off-peak` — an off-peak rate is in effect now. The figure is how long remains until the next peak window ends, including across weekends and evenings.
 - `unknown` — the schedule could not be confirmed (see Reliability).
 
 ## Where it appears
@@ -62,7 +65,7 @@ The schedule is fetched at most once per day and is not fetched at all if a fres
 
 If your terminal configuration does not mount the sidebar in narrow widths, change the single constant `SIDEBAR_SLOT` in `src/tui.tsx`. It is `sidebar.content` by default. That token is the only place a slot is named; there are no other options.
 
-## Licence
+## License
 
 WTFPL. See [LICENSE](./LICENSE).
 
