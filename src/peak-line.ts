@@ -8,8 +8,14 @@
 
 const UNKNOWN_LINE = "DeepSeek: unknown"
 
-/** A cache entry older than this is treated as no entry at all. */
-const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000
+/**
+ * A cache entry older than this is treated as no entry at all.
+ *
+ * Exported so the wiring decides to re-fetch on the same threshold the seam
+ * decides to render `unknown` on. Two copies of this number would let the
+ * plugin refetch on a schedule that disagrees with what it displays.
+ */
+export const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000
 
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
