@@ -32,6 +32,7 @@
   ],
   "scripts": {
     "test": "bun test",
+    "test:live": "bun test ./tests/live/contract.live.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
