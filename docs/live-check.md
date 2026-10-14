@@ -11,7 +11,7 @@ Unix (`~/.config/opencode/cli.json` or `~/.config/opencode/opencode.json`):
 
 ```json
 {
-  "plugins": ["/absolute/path/to/opencode-deepseek-peak-plugin/.worktrees/t5-docs"]
+  "plugins": ["/absolute/path/to/opencode-deepseek-peak-plugin"]
 }
 ```
 
@@ -19,7 +19,7 @@ Windows (`%APPDATA%\opencode\cli.json`):
 
 ```json
 {
-  "plugins": ["G:/repos/opencode-deepseek-peak-plugin/.worktrees/t5-docs"]
+  "plugins": ["G:/repos/opencode-deepseek-peak-plugin"]
 }
 ```
 
