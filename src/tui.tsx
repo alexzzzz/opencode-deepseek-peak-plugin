@@ -229,14 +229,12 @@ function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now:
     return "#facc15"
   })
 
-  const stripped = createMemo(() => rendered().replace("DeepSeek: ", ""))
-
   const [blinkOn, setBlinkOn] = createSignal(true)
   const timer = setInterval(() => setBlinkOn((value) => !value), MARKER_BLINK_MS)
   onCleanup(() => clearInterval(timer))
 
   return (
-    <text fg={blinkOn() ? restingColour() : props.context.theme.text.muted}>● {stripped()}</text>
+    <text fg={blinkOn() ? restingColour() : props.context.theme.text.muted}>●</text>
   )
 }
 
