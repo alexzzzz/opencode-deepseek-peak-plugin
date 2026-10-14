@@ -6,7 +6,7 @@
 // The jsx pragma above must stay on one line: given a multi-line leading block
 // comment, Bun reads the import source as "@opentui/solid\n/jsx-dev-runtime"
 // and the module fails to load before setup ever runs.
-import { createMemo, createSignal } from "solid-js"
+import { Show, onCleanup, onMount, createEffect, createMemo, createSignal } from "solid-js"
 import type { Plugin } from "@opencode/plugin/tui"
 
 import { MAX_CACHE_AGE_MS, renderSidebarLine, UNKNOWN_LINE } from "./peak-line.js"
@@ -16,6 +16,12 @@ import { MAX_CACHE_AGE_MS, renderSidebarLine, UNKNOWN_LINE } from "./peak-line.j
  * change to this token alone.
  */
 export const SIDEBAR_SLOT = "sidebar.content"
+
+/** Fallback slot used when the sidebar slot does not mount (narrow terminals). */
+export const STATUS_SLOT = "prompt.footer.status"
+
+/** How fast the fallback marker blinks, in milliseconds. */
+export const MARKER_BLINK_MS = 500
 
 /**
  * The opencode versions this plugin supports.
@@ -185,6 +191,55 @@ function PeakLine(props: { context: Plugin.Context; cache: ScheduleCache; now: (
   return <text fg={props.context.theme.text.muted}>{line()}</text>
 }
 
+/**
+ * Wraps `PeakLine` with mount/unmount callbacks so the caller can learn
+ * whether the sidebar slot is actually mounted (it is not, on narrow
+ * terminals in the host's automatic sidebar mode).
+ */
+function SidebarPeak(props: {
+  context: Plugin.Context
+  cache: ScheduleCache
+  now: () => Date
+  onMounted: () => void
+  onUnmounted: () => void
+}) {
+  onMount(() => props.onMounted())
+  onCleanup(() => props.onUnmounted())
+  return <PeakLine context={props.context} cache={props.cache} now={props.now} />
+}
+
+/**
+ * Compact marker for the fallback slot, used when the sidebar does not mount.
+ * Red when peak, green when off-peak, yellow when unknown. The dot blinks
+ * so it catches the reader's eye when the sidebar line is absent.
+ */
+function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now: () => Date }) {
+  const rendered = createMemo(() => {
+    const now = props.now()
+    return renderSidebarLine({
+      body: props.cache.body,
+      now,
+      cacheAgeMs: cacheAgeMs(props.cache, now.getTime()),
+    })
+  })
+
+  const restingColour = createMemo(() => {
+    if (rendered().startsWith("DeepSeek: peak")) return "#ff4d6b"
+    if (rendered().startsWith("DeepSeek: off-peak")) return "#4ade80"
+    return "#facc15"
+  })
+
+  const stripped = createMemo(() => rendered().replace("DeepSeek: ", ""))
+
+  const [blinkOn, setBlinkOn] = createSignal(true)
+  const timer = setInterval(() => setBlinkOn((value) => !value), MARKER_BLINK_MS)
+  onCleanup(() => clearInterval(timer))
+
+  return (
+    <text fg={blinkOn() ? restingColour() : props.context.theme.text.muted}>● {stripped()}</text>
+  )
+}
+
 const mod: Plugin.Definition = {
   id: "alexzzzz.deepseek-peak.tui",
 
@@ -200,9 +255,40 @@ const mod: Plugin.Definition = {
     const [now, setNow] = createSignal(new Date())
     const timer = setInterval(() => setNow(new Date()), TICK_INTERVAL_MS)
 
-    const releaseSlot = context.ui.slot({
+    const [sidebarMounted, setSidebarMounted] = createSignal<boolean | null>(null)
+
+    // A terminal may never raise the sidebar (for example, a narrow terminal
+    // in the host's automatic sidebar mode). Detect that so the fallback slot
+    // can carry the same answer instead of leaving the user blind.
+    let mountCheck: ReturnType<typeof setTimeout> | undefined
+    mountCheck = setTimeout(() => {
+      if (sidebarMounted() === null) setSidebarMounted(false)
+    }, 150)
+
+    const releaseSidebarSlot = context.ui.slot({
       append: SIDEBAR_SLOT,
-      render: () => <PeakLine context={context} cache={cache} now={now} />,
+      render: () => (
+        <SidebarPeak
+          context={context}
+          cache={cache}
+          now={now}
+          onMounted={() => {
+            if (mountCheck !== undefined) clearTimeout(mountCheck)
+            mountCheck = undefined
+            setSidebarMounted(true)
+          }}
+          onUnmounted={() => setSidebarMounted(false)}
+        />
+      ),
+    })
+
+    const releaseStatusSlot = context.ui.slot({
+      append: STATUS_SLOT,
+      render: () => (
+        <Show when={sidebarMounted() === false}>
+          <StatusPeak context={context} cache={cache} now={now} />
+        </Show>
+      ),
     })
 
     const inflight = new AbortController()
@@ -219,9 +305,11 @@ const mod: Plugin.Definition = {
     }
 
     return () => {
+      if (mountCheck !== undefined) clearTimeout(mountCheck)
       clearInterval(timer)
       inflight.abort()
-      releaseSlot()
+      releaseSidebarSlot()
+      releaseStatusSlot()
     }
   },
 }
