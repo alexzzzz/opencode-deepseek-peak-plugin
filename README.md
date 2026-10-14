@@ -87,17 +87,6 @@ If the schedule could not be confirmed — a fetch failure, or a cached entry ol
 
 The schedule is fetched at most once per day and is not fetched at all if a fresh cache exists at startup, so opencode starts instantly. Restarting repeatedly does not re-fetch.
 
-## Moving the line
-
-Two constants in `src/tui.tsx` name every slot, and nothing else names one:
-
-- `SIDEBAR_SLOT` is `"sidebar.content"`, where the line lives.
-- `STATUS_SLOT` is `"prompt.footer.status"`, where the fallback dot lives.
-
-If your terminal configuration does not mount the sidebar in narrow widths,
-change `SIDEBAR_SLOT` to another valid slot name — a one-token change. There are
-no other options.
-
 ## Supported opencode versions
 
 `>=2.0.0 <3.0.0`. The host reads no plugin version field, so `setup` checks
@@ -106,17 +95,9 @@ rather than rendering a rate from an API it has not been reasoned about.
 
 ## Development
 
-```sh
-bun install
-bun run build     # bundles src/tui.tsx to dist/tui.js plus type declarations
-bun test           # fixture suite, no network
-bun run test:live  # live contract test against the real page
-bunx tsc --noEmit
-```
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for the test seam and the rules that
-keep it stable, and [docs/live-check.md](./docs/live-check.md) for the manual
-check in a live opencode session.
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for the test seam and the build, and
+[docs/live-check.md](./docs/live-check.md) for the manual check in a live
+opencode session.
 
 ## License
 
