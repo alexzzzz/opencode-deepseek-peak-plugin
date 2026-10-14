@@ -120,7 +120,7 @@ check in a live opencode session.
 
 ## License
 
-WTFPL. See [LICENSE](./LICENSE).
+WTFPL v2. See [LICENSE](./LICENSE).
 
 ## Troubleshooting
 
