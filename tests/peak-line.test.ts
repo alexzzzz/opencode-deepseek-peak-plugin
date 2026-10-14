@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-import { renderSidebarLine, toneOfLine } from "../src/peak-line"
+import { evaluateSchedule, renderSidebarLine } from "../src/peak-line"
 
 /** Trimmed capture of https://opencode.ai/v2/docs/console/go/ as served on 2026-10-14. */
 const PAGE = readFileSync(fileURLToPath(new URL("./fixtures/console-go.html", import.meta.url)), "utf8")
@@ -155,26 +155,40 @@ describe("page parse", () => {
 })
 
 describe("line tone", () => {
+  function toneAt(iso: string, body: string | null = PAGE, cacheAgeMs: number | null = FRESH_MS) {
+    return evaluateSchedule({ body, now: new Date(iso), cacheAgeMs }).tone
+  }
+
   test("a peak window is always urgent, whatever is left of it", () => {
-    expect(toneOfLine("DeepSeek: peak (3h 44m)")).toBe("urgent")
-    expect(toneOfLine("DeepSeek: peak (5m)")).toBe("urgent")
+    expect(toneAt(`${MONDAY}T02:16:00Z`)).toBe("urgent")
+    expect(toneAt(`${MONDAY}T03:59:00Z`)).toBe("urgent")
   })
 
-  test("off-peak escalates as the window runs out", () => {
-    expect(toneOfLine("DeepSeek: off-peak (12h 00m)")).toBe("calm")
-    expect(toneOfLine("DeepSeek: off-peak (16m)")).toBe("calm")
-    expect(toneOfLine("DeepSeek: off-peak (14m)")).toBe("warning")
-    expect(toneOfLine("DeepSeek: off-peak (4m)")).toBe("urgent")
-    expect(toneOfLine("DeepSeek: off-peak (1m)")).toBe("urgent")
+  test("an off-peak run turns yellow under fifteen minutes and red under five", () => {
+    // The next window opens at 06:00 UTC, so these are the minutes left in the
+    // off-peak run itself, not the figure the line shows.
+    expect(toneAt(`${MONDAY}T05:20:00Z`)).toBe("calm")
+    expect(toneAt(`${MONDAY}T05:46:00Z`)).toBe("warning")
+    expect(toneAt(`${MONDAY}T05:51:00Z`)).toBe("warning")
+    expect(toneAt(`${MONDAY}T05:55:30Z`)).toBe("urgent")
+    expect(toneAt(`${MONDAY}T05:59:30Z`)).toBe("urgent")
   })
 
   test("unknown is never coloured like a rate", () => {
-    expect(toneOfLine("DeepSeek: unknown")).toBe("unknown")
+    expect(toneAt(`${MONDAY}T02:16:00Z`, PAGE, null)).toBe("unknown")
+    expect(toneAt(`${MONDAY}T02:16:00Z`, "<p>no schedule here</p>")).toBe("unknown")
   })
 
-  test("the tone follows the line the seam renders", () => {
-    expect(toneOfLine(lineAt(`${MONDAY}T02:16:00Z`))).toBe("urgent")
-    expect(toneOfLine(lineAt(`${MONDAY}T13:00:00Z`))).toBe("calm")
-    expect(toneOfLine(lineAt(`${MONDAY}T02:16:00Z`, PAGE, null))).toBe("unknown")
+  test("the coloured part is the state word alone", () => {
+    const view = evaluateSchedule({
+      body: PAGE,
+      now: new Date(`${MONDAY}T02:16:00Z`),
+      cacheAgeMs: FRESH_MS,
+    })
+    expect(view.prefix + view.state + view.suffix).toBe(view.line)
+    expect(view.state).toBe("peak")
+
+    const unknown = evaluateSchedule({ body: null, now: new Date(MONDAY), cacheAgeMs: null })
+    expect(unknown.prefix + unknown.state + unknown.suffix).toBe(unknown.line)
   })
 })

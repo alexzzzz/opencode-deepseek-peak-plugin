@@ -9,7 +9,7 @@
 import { Show, onCleanup, onMount, createEffect, createMemo, createSignal } from "solid-js"
 import type { Plugin } from "@opencode/plugin/tui"
 
-import { MAX_CACHE_AGE_MS, renderSidebarLine, toneOfLine, UNKNOWN_LINE, type LineTone } from "./peak-line.js"
+import { evaluateSchedule, MAX_CACHE_AGE_MS, renderSidebarLine, UNKNOWN_LINE, type LineTone } from "./peak-line.js"
 
 /**
  * The only place a render slot is named. Moving the line to another slot is a
@@ -173,9 +173,7 @@ async function refreshSchedule(
 
 /**
  * One line in the slot. It reads the moment and the cache reactively, so the
- * tick and a completed fetch both repaint it without touching the seam.
- */
-/**
+ /**
  * Theme colour for a tone, so the line follows the reader's theme instead of
  * carrying its own palette.
  */
@@ -193,17 +191,30 @@ function toneColour(context: Plugin.Context, tone: LineTone) {
   }
 }
 
+/**
+ * One line in the slot. It reads the moment and the cache reactively, so the
+ * tick and a completed fetch both repaint it without touching the seam.
+ *
+ * Only the state word carries the urgency colour; the prefix and the duration
+ * stay muted so the eye lands on the state and not on the decoration.
+ */
 function PeakLine(props: { context: Plugin.Context; cache: ScheduleCache; now: () => Date }) {
-  const line = createMemo(() => {
+  const view = createMemo(() => {
     const now = props.now()
-    return renderSidebarLine({
+    return evaluateSchedule({
       body: props.cache.body,
       now,
       cacheAgeMs: cacheAgeMs(props.cache, now.getTime()),
     })
   })
 
-  return <text fg={toneColour(props.context, toneOfLine(line()))}>{line()}</text>
+  return (
+    <box flexDirection="row">
+      <text fg={props.context.theme.text.muted}>{view().prefix}</text>
+      <text fg={toneColour(props.context, view().tone)}>{view().state}</text>
+      <text fg={props.context.theme.text.muted}>{view().suffix}</text>
+    </box>
+  )
 }
 
 /**
@@ -230,19 +241,17 @@ function SidebarPeak(props: {
  * long, muted while the rate is unknown.
  */
 function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now: () => Date }) {
-  const rendered = createMemo(() => {
+  const view = createMemo(() => {
     const now = props.now()
-    return renderSidebarLine({
+    return evaluateSchedule({
       body: props.cache.body,
       now,
       cacheAgeMs: cacheAgeMs(props.cache, now.getTime()),
     })
   })
 
-  const tone = createMemo(() => toneOfLine(rendered()))
-
   return (
-    <text fg={toneColour(props.context, tone())}>●</text>
+    <text fg={toneColour(props.context, view().tone)}>●</text>
   )
 }
 

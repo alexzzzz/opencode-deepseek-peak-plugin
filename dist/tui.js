@@ -25,22 +25,46 @@ var WEEKDAY_NAMES = [
   "saturday"
 ];
 function renderSidebarLine(input) {
-  if (input.body === null) return UNKNOWN_LINE;
-  if (input.cacheAgeMs === null || input.cacheAgeMs > MAX_CACHE_AGE_MS) return UNKNOWN_LINE;
+  return evaluateSchedule(input).line;
+}
+function evaluateSchedule(input) {
+  const unknown = {
+    line: UNKNOWN_LINE,
+    state: "unknown",
+    prefix: "DeepSeek: ",
+    suffix: "",
+    tone: "unknown"
+  };
+  if (input.body === null) return unknown;
+  if (input.cacheAgeMs === null || input.cacheAgeMs > MAX_CACHE_AGE_MS) return unknown;
   const schedule = parseSchedule(input.body);
-  if (schedule === null) return UNKNOWN_LINE;
+  if (schedule === null) return unknown;
   const nowMs = input.now.getTime();
   const dayStartMs = startOfUtcDay(input.now);
   const weekday = input.now.getUTCDay();
   const open = openWindow(schedule, nowMs, weekday, dayStartMs);
   if (open !== null) {
     const endMs = dayStartMs + open.endMin * MINUTE_MS;
-    return `DeepSeek: peak (${formatDuration(endMs - nowMs)})`;
+    const suffix2 = ` (${formatDuration(endMs - nowMs)})`;
+    return {
+      line: `DeepSeek: peak${suffix2}`,
+      state: "peak",
+      prefix: "DeepSeek: ",
+      suffix: suffix2,
+      tone: "urgent"
+    };
   }
   const next = nextWindow(schedule, nowMs, weekday, dayStartMs);
-  if (next === null) return UNKNOWN_LINE;
+  if (next === null) return unknown;
   const nextEndMs = next.startMs + (next.window.endMin - next.window.startMin) * MINUTE_MS;
-  return `DeepSeek: off-peak (${formatDuration(nextEndMs - nowMs)})`;
+  const suffix = ` (${formatDuration(nextEndMs - nowMs)})`;
+  return {
+    line: `DeepSeek: off-peak${suffix}`,
+    state: "off-peak",
+    prefix: "DeepSeek: ",
+    suffix,
+    tone: toneForRunOut((next.startMs - nowMs) / MINUTE_MS)
+  };
 }
 function parseSchedule(html) {
   const text = html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ");
@@ -102,19 +126,14 @@ function formatDuration(ms) {
 }
 var URGENT_MINUTES = 5;
 var WARNING_MINUTES = 15;
-var RENDERED_LINE = /^DeepSeek: (peak|off-peak) \((?:(\d+)h )?(\d+)m\)$/;
-function toneOfLine(line) {
-  const match = RENDERED_LINE.exec(line);
-  if (match === null) return "unknown";
-  const minutes = Number(match[2] ?? 0) * 60 + Number(match[3]);
-  if (match[1] === "peak") return "urgent";
-  if (minutes < URGENT_MINUTES) return "urgent";
-  if (minutes < WARNING_MINUTES) return "warning";
+function toneForRunOut(minutesLeft) {
+  if (minutesLeft < URGENT_MINUTES) return "urgent";
+  if (minutesLeft < WARNING_MINUTES) return "warning";
   return "calm";
 }
 
 // src/tui.tsx
-var _tmpl$ = /* @__PURE__ */ _$template(`<svg><text></svg>`, false, true, false);
+var _tmpl$ = /* @__PURE__ */ _$template(`<box flexdirection=row><text></text><text></text><text>`);
 var _tmpl$2 = /* @__PURE__ */ _$template(`<svg><text>\u25CF</svg>`, false, true, false);
 var SIDEBAR_SLOT = "sidebar.content";
 var STATUS_SLOT = "prompt.footer.status";
@@ -209,18 +228,30 @@ function toneColour(context, tone) {
   }
 }
 function PeakLine(props) {
-  const line = createMemo(() => {
+  const view = createMemo(() => {
     const now = props.now();
-    return renderSidebarLine({
+    return evaluateSchedule({
       body: props.cache.body,
       now,
       cacheAgeMs: cacheAgeMs(props.cache, now.getTime())
     });
   });
   return (() => {
-    var _el$ = _tmpl$();
-    _$insert(_el$, line);
-    _$effect(() => _$setAttribute(_el$, "fg", toneColour(props.context, toneOfLine(line()))));
+    var _el$ = _tmpl$(), _el$2 = _el$.firstChild, _el$3 = _el$2.nextSibling, _el$4 = _el$3.nextSibling;
+    _$insert(_el$2, () => view().prefix);
+    _$insert(_el$3, () => view().state);
+    _$insert(_el$4, () => view().suffix);
+    _$effect((_p$) => {
+      var _v$ = props.context.theme.text.muted, _v$2 = toneColour(props.context, view().tone), _v$3 = props.context.theme.text.muted;
+      _v$ !== _p$.e && _$setAttribute(_el$2, "fg", _p$.e = _v$);
+      _v$2 !== _p$.t && _$setAttribute(_el$3, "fg", _p$.t = _v$2);
+      _v$3 !== _p$.a && _$setAttribute(_el$4, "fg", _p$.a = _v$3);
+      return _p$;
+    }, {
+      e: void 0,
+      t: void 0,
+      a: void 0
+    });
     return _el$;
   })();
 }
@@ -240,19 +271,18 @@ function SidebarPeak(props) {
   });
 }
 function StatusPeak(props) {
-  const rendered = createMemo(() => {
+  const view = createMemo(() => {
     const now = props.now();
-    return renderSidebarLine({
+    return evaluateSchedule({
       body: props.cache.body,
       now,
       cacheAgeMs: cacheAgeMs(props.cache, now.getTime())
     });
   });
-  const tone = createMemo(() => toneOfLine(rendered()));
   return (() => {
-    var _el$2 = _tmpl$2();
-    _$effect(() => _$setAttribute(_el$2, "fg", toneColour(props.context, tone())));
-    return _el$2;
+    var _el$5 = _tmpl$2();
+    _$effect(() => _$setAttribute(_el$5, "fg", toneColour(props.context, view().tone)));
+    return _el$5;
   })();
 }
 var mod = {

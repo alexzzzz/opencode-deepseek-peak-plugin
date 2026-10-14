@@ -61,11 +61,46 @@ const WEEKDAY_NAMES = [
 ]
 
 export function renderSidebarLine(input: SidebarLineInput): string {
-  if (input.body === null) return UNKNOWN_LINE
-  if (input.cacheAgeMs === null || input.cacheAgeMs > MAX_CACHE_AGE_MS) return UNKNOWN_LINE
+  return evaluateSchedule(input).line
+}
+
+/** The line split so the state word can be coloured on its own. */
+export interface ScheduleView {
+  /** The whole line, exactly as a reader sees it. */
+  readonly line: string
+  /** The state word, or `"unknown"`. */
+  readonly state: "peak" | "off-peak" | "unknown"
+  /** `DeepSeek: ` */
+  readonly prefix: string
+  /** ` (1h 44m)`, empty when the state is unknown. */
+  readonly suffix: string
+  /** Urgency of the state word. */
+  readonly tone: LineTone
+}
+
+/**
+ * The schedule at a moment: the rendered line, plus the parts the wiring
+ * needs to colour the state word on its own.
+ *
+ * `peak` means a peak window is open right now, so the word is always urgent.
+ * An `off-peak` word escalates as the off-peak run itself ends, which is when
+ * the next peak window *opens* — not when it closes, which is the figure the
+ * line shows.
+ */
+export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
+  const unknown: ScheduleView = {
+    line: UNKNOWN_LINE,
+    state: "unknown",
+    prefix: "DeepSeek: ",
+    suffix: "",
+    tone: "unknown",
+  }
+
+  if (input.body === null) return unknown
+  if (input.cacheAgeMs === null || input.cacheAgeMs > MAX_CACHE_AGE_MS) return unknown
 
   const schedule = parseSchedule(input.body)
-  if (schedule === null) return UNKNOWN_LINE
+  if (schedule === null) return unknown
 
   const nowMs = input.now.getTime()
   const dayStartMs = startOfUtcDay(input.now)
@@ -74,13 +109,27 @@ export function renderSidebarLine(input: SidebarLineInput): string {
   const open = openWindow(schedule, nowMs, weekday, dayStartMs)
   if (open !== null) {
     const endMs = dayStartMs + open.endMin * MINUTE_MS
-    return `DeepSeek: peak (${formatDuration(endMs - nowMs)})`
+    const suffix = ` (${formatDuration(endMs - nowMs)})`
+    return {
+      line: `DeepSeek: peak${suffix}`,
+      state: "peak",
+      prefix: "DeepSeek: ",
+      suffix,
+      tone: "urgent",
+    }
   }
 
   const next = nextWindow(schedule, nowMs, weekday, dayStartMs)
-  if (next === null) return UNKNOWN_LINE
+  if (next === null) return unknown
   const nextEndMs = next.startMs + (next.window.endMin - next.window.startMin) * MINUTE_MS
-  return `DeepSeek: off-peak (${formatDuration(nextEndMs - nowMs)})`
+  const suffix = ` (${formatDuration(nextEndMs - nowMs)})`
+  return {
+    line: `DeepSeek: off-peak${suffix}`,
+    state: "off-peak",
+    prefix: "DeepSeek: ",
+    suffix,
+    tone: toneForRunOut((next.startMs - nowMs) / MINUTE_MS),
+  }
 }
 
 function parseSchedule(html: string): Schedule | null {
@@ -186,34 +235,22 @@ function formatDuration(ms: number): string {
 }
 
 /**
- * Urgency of a rendered line, so the caller can colour it without parsing
- * anything itself.
+ * Urgency of a state word.
+ *
+ * `urgent` and `warning` describe how close the current run of rates is to its
+ * end: under five minutes, then under fifteen. `calm` is an off-peak run with
+ * room left. `unknown` is not a rate and must not be coloured like one.
  */
 export type LineTone = "urgent" | "warning" | "calm" | "unknown"
 
-/** Below this many minutes left, the window is about to flip. */
+/** Below this many minutes left in the current run, it is about to flip. */
 export const URGENT_MINUTES = 5
 
 /** Below this many minutes left, the flip is close enough to act on. */
 export const WARNING_MINUTES = 15
 
-/** `DeepSeek: peak (1h 44m)` and `DeepSeek: off-peak (44m)`. */
-const RENDERED_LINE = /^DeepSeek: (peak|off-peak) \((?:(\d+)h )?(\d+)m\)$/
-
-/**
- * The tone of a rendered line.
- *
- * `peak` is always urgent: the expensive window is open right now. An
- * off-peak line escalates as its remaining time runs out. `unknown` stays
- * unknown; it is not a rate and must not be coloured like one.
- */
-export function toneOfLine(line: string): LineTone {
-  const match = RENDERED_LINE.exec(line)
-  if (match === null) return "unknown"
-
-  const minutes = Number(match[2] ?? 0) * 60 + Number(match[3])
-  if (match[1] === "peak") return "urgent"
-  if (minutes < URGENT_MINUTES) return "urgent"
-  if (minutes < WARNING_MINUTES) return "warning"
+function toneForRunOut(minutesLeft: number): LineTone {
+  if (minutesLeft < URGENT_MINUTES) return "urgent"
+  if (minutesLeft < WARNING_MINUTES) return "warning"
   return "calm"
 }

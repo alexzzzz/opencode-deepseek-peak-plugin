@@ -23,20 +23,38 @@ export interface SidebarLineInput {
     readonly cacheAgeMs: number | null;
 }
 export declare function renderSidebarLine(input: SidebarLineInput): string;
+/** The line split so the state word can be coloured on its own. */
+export interface ScheduleView {
+    /** The whole line, exactly as a reader sees it. */
+    readonly line: string;
+    /** The state word, or `"unknown"`. */
+    readonly state: "peak" | "off-peak" | "unknown";
+    /** `DeepSeek: ` */
+    readonly prefix: string;
+    /** ` (1h 44m)`, empty when the state is unknown. */
+    readonly suffix: string;
+    /** Urgency of the state word. */
+    readonly tone: LineTone;
+}
 /**
- * Urgency of a rendered line, so the caller can colour it without parsing
- * anything itself.
+ * The schedule at a moment: the rendered line, plus the parts the wiring
+ * needs to colour the state word on its own.
+ *
+ * `peak` means a peak window is open right now, so the word is always urgent.
+ * An `off-peak` word escalates as the off-peak run itself ends, which is when
+ * the next peak window *opens* — not when it closes, which is the figure the
+ * line shows.
+ */
+export declare function evaluateSchedule(input: SidebarLineInput): ScheduleView;
+/**
+ * Urgency of a state word.
+ *
+ * `urgent` and `warning` describe how close the current run of rates is to its
+ * end: under five minutes, then under fifteen. `calm` is an off-peak run with
+ * room left. `unknown` is not a rate and must not be coloured like one.
  */
 export type LineTone = "urgent" | "warning" | "calm" | "unknown";
-/** Below this many minutes left, the window is about to flip. */
+/** Below this many minutes left in the current run, it is about to flip. */
 export declare const URGENT_MINUTES = 5;
 /** Below this many minutes left, the flip is close enough to act on. */
 export declare const WARNING_MINUTES = 15;
-/**
- * The tone of a rendered line.
- *
- * `peak` is always urgent: the expensive window is open right now. An
- * off-peak line escalates as its remaining time runs out. `unknown` stays
- * unknown; it is not a rate and must not be coloured like one.
- */
-export declare function toneOfLine(line: string): LineTone;
