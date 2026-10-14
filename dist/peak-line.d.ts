@@ -23,3 +23,20 @@ export interface SidebarLineInput {
     readonly cacheAgeMs: number | null;
 }
 export declare function renderSidebarLine(input: SidebarLineInput): string;
+/**
+ * Urgency of a rendered line, so the caller can colour it without parsing
+ * anything itself.
+ */
+export type LineTone = "urgent" | "warning" | "calm" | "unknown";
+/** Below this many minutes left, the window is about to flip. */
+export declare const URGENT_MINUTES = 5;
+/** Below this many minutes left, the flip is close enough to act on. */
+export declare const WARNING_MINUTES = 15;
+/**
+ * The tone of a rendered line.
+ *
+ * `peak` is always urgent: the expensive window is open right now. An
+ * off-peak line escalates as its remaining time runs out. `unknown` stays
+ * unknown; it is not a rate and must not be coloured like one.
+ */
+export declare function toneOfLine(line: string): LineTone;

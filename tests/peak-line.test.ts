@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-import { renderSidebarLine } from "../src/peak-line"
+import { renderSidebarLine, toneOfLine } from "../src/peak-line"
 
 /** Trimmed capture of https://opencode.ai/v2/docs/console/go/ as served on 2026-10-14. */
 const PAGE = readFileSync(fileURLToPath(new URL("./fixtures/console-go.html", import.meta.url)), "utf8")
@@ -151,5 +151,30 @@ describe("page parse", () => {
     const singleDay = PAGE.replace("Monday through Friday", "Tuesday through Tuesday")
     expect(lineAt("2026-10-13T02:16:00Z", singleDay)).toBe("DeepSeek: peak (1h 44m)")
     expect(lineAt("2026-10-12T02:16:00Z", singleDay)).not.toBe("DeepSeek: peak (1h 44m)")
+  })
+})
+
+describe("line tone", () => {
+  test("a peak window is always urgent, whatever is left of it", () => {
+    expect(toneOfLine("DeepSeek: peak (3h 44m)")).toBe("urgent")
+    expect(toneOfLine("DeepSeek: peak (5m)")).toBe("urgent")
+  })
+
+  test("off-peak escalates as the window runs out", () => {
+    expect(toneOfLine("DeepSeek: off-peak (12h 00m)")).toBe("calm")
+    expect(toneOfLine("DeepSeek: off-peak (16m)")).toBe("calm")
+    expect(toneOfLine("DeepSeek: off-peak (14m)")).toBe("warning")
+    expect(toneOfLine("DeepSeek: off-peak (4m)")).toBe("urgent")
+    expect(toneOfLine("DeepSeek: off-peak (1m)")).toBe("urgent")
+  })
+
+  test("unknown is never coloured like a rate", () => {
+    expect(toneOfLine("DeepSeek: unknown")).toBe("unknown")
+  })
+
+  test("the tone follows the line the seam renders", () => {
+    expect(toneOfLine(lineAt(`${MONDAY}T02:16:00Z`))).toBe("urgent")
+    expect(toneOfLine(lineAt(`${MONDAY}T13:00:00Z`))).toBe("calm")
+    expect(toneOfLine(lineAt(`${MONDAY}T02:16:00Z`, PAGE, null))).toBe("unknown")
   })
 })

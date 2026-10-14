@@ -184,3 +184,36 @@ function formatDuration(ms: number): string {
   const minutes = totalMinutes % 60
   return hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`
 }
+
+/**
+ * Urgency of a rendered line, so the caller can colour it without parsing
+ * anything itself.
+ */
+export type LineTone = "urgent" | "warning" | "calm" | "unknown"
+
+/** Below this many minutes left, the window is about to flip. */
+export const URGENT_MINUTES = 5
+
+/** Below this many minutes left, the flip is close enough to act on. */
+export const WARNING_MINUTES = 15
+
+/** `DeepSeek: peak (1h 44m)` and `DeepSeek: off-peak (44m)`. */
+const RENDERED_LINE = /^DeepSeek: (peak|off-peak) \((?:(\d+)h )?(\d+)m\)$/
+
+/**
+ * The tone of a rendered line.
+ *
+ * `peak` is always urgent: the expensive window is open right now. An
+ * off-peak line escalates as its remaining time runs out. `unknown` stays
+ * unknown; it is not a rate and must not be coloured like one.
+ */
+export function toneOfLine(line: string): LineTone {
+  const match = RENDERED_LINE.exec(line)
+  if (match === null) return "unknown"
+
+  const minutes = Number(match[2] ?? 0) * 60 + Number(match[3])
+  if (match[1] === "peak") return "urgent"
+  if (minutes < URGENT_MINUTES) return "urgent"
+  if (minutes < WARNING_MINUTES) return "warning"
+  return "calm"
+}

@@ -100,6 +100,18 @@ function formatDuration(ms) {
   const minutes = totalMinutes % 60;
   return hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`;
 }
+var URGENT_MINUTES = 5;
+var WARNING_MINUTES = 15;
+var RENDERED_LINE = /^DeepSeek: (peak|off-peak) \((?:(\d+)h )?(\d+)m\)$/;
+function toneOfLine(line) {
+  const match = RENDERED_LINE.exec(line);
+  if (match === null) return "unknown";
+  const minutes = Number(match[2] ?? 0) * 60 + Number(match[3]);
+  if (match[1] === "peak") return "urgent";
+  if (minutes < URGENT_MINUTES) return "urgent";
+  if (minutes < WARNING_MINUTES) return "warning";
+  return "calm";
+}
 
 // src/tui.tsx
 var _tmpl$ = /* @__PURE__ */ _$template(`<svg><text></svg>`, false, true, false);
@@ -183,6 +195,19 @@ async function refreshSchedule(updateCache, signal) {
     draft.fetchedAtMs = Date.now();
   });
 }
+function toneColour(context, tone) {
+  const feedback = context.theme.text.feedback;
+  switch (tone) {
+    case "urgent":
+      return feedback.error?.base ?? context.theme.text.base;
+    case "warning":
+      return feedback.warning?.base ?? context.theme.text.base;
+    case "calm":
+      return feedback.success?.base ?? context.theme.text.base;
+    case "unknown":
+      return context.theme.text.muted;
+  }
+}
 function PeakLine(props) {
   const line = createMemo(() => {
     const now = props.now();
@@ -195,7 +220,7 @@ function PeakLine(props) {
   return (() => {
     var _el$ = _tmpl$();
     _$insert(_el$, line);
-    _$effect(() => _$setAttribute(_el$, "fg", props.context.theme.text.muted));
+    _$effect(() => _$setAttribute(_el$, "fg", toneColour(props.context, toneOfLine(line()))));
     return _el$;
   })();
 }
@@ -223,14 +248,10 @@ function StatusPeak(props) {
       cacheAgeMs: cacheAgeMs(props.cache, now.getTime())
     });
   });
-  const restingColour = createMemo(() => {
-    if (rendered().startsWith("DeepSeek: peak")) return "#ff4d6b";
-    if (rendered().startsWith("DeepSeek: off-peak")) return "#4ade80";
-    return "#facc15";
-  });
+  const tone = createMemo(() => toneOfLine(rendered()));
   return (() => {
     var _el$2 = _tmpl$2();
-    _$effect(() => _$setAttribute(_el$2, "fg", restingColour()));
+    _$effect(() => _$setAttribute(_el$2, "fg", toneColour(props.context, tone())));
     return _el$2;
   })();
 }

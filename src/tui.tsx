@@ -9,7 +9,7 @@
 import { Show, onCleanup, onMount, createEffect, createMemo, createSignal } from "solid-js"
 import type { Plugin } from "@opencode/plugin/tui"
 
-import { MAX_CACHE_AGE_MS, renderSidebarLine, UNKNOWN_LINE } from "./peak-line.js"
+import { MAX_CACHE_AGE_MS, renderSidebarLine, toneOfLine, UNKNOWN_LINE, type LineTone } from "./peak-line.js"
 
 /**
  * The only place a render slot is named. Moving the line to another slot is a
@@ -175,6 +175,24 @@ async function refreshSchedule(
  * One line in the slot. It reads the moment and the cache reactively, so the
  * tick and a completed fetch both repaint it without touching the seam.
  */
+/**
+ * Theme colour for a tone, so the line follows the reader's theme instead of
+ * carrying its own palette.
+ */
+function toneColour(context: Plugin.Context, tone: LineTone) {
+  const feedback = context.theme.text.feedback
+  switch (tone) {
+    case "urgent":
+      return feedback.error?.base ?? context.theme.text.base
+    case "warning":
+      return feedback.warning?.base ?? context.theme.text.base
+    case "calm":
+      return feedback.success?.base ?? context.theme.text.base
+    case "unknown":
+      return context.theme.text.muted
+  }
+}
+
 function PeakLine(props: { context: Plugin.Context; cache: ScheduleCache; now: () => Date }) {
   const line = createMemo(() => {
     const now = props.now()
@@ -185,7 +203,7 @@ function PeakLine(props: { context: Plugin.Context; cache: ScheduleCache; now: (
     })
   })
 
-  return <text fg={props.context.theme.text.muted}>{line()}</text>
+  return <text fg={toneColour(props.context, toneOfLine(line()))}>{line()}</text>
 }
 
 /**
@@ -207,8 +225,9 @@ function SidebarPeak(props: {
 
 /**
  * Compact marker for the fallback slot, used when the sidebar does not mount.
- * Red when peak, green when off-peak, yellow when unknown. The dot blinks
- * so it catches the reader's eye when the sidebar line is absent.
+ * Coloured by the same tone as the sidebar line: red while a peak window is
+ * open or nearly over, yellow close to the flip, green while off-peak runs
+ * long, muted while the rate is unknown.
  */
 function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now: () => Date }) {
   const rendered = createMemo(() => {
@@ -220,14 +239,10 @@ function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now:
     })
   })
 
-  const restingColour = createMemo(() => {
-    if (rendered().startsWith("DeepSeek: peak")) return "#ff4d6b"
-    if (rendered().startsWith("DeepSeek: off-peak")) return "#4ade80"
-    return "#facc15"
-  })
+  const tone = createMemo(() => toneOfLine(rendered()))
 
   return (
-    <text fg={restingColour()}>●</text>
+    <text fg={toneColour(props.context, tone())}>●</text>
   )
 }
 
