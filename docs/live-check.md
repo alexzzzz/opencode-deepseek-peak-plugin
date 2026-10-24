@@ -20,7 +20,7 @@ mkdir -p ~/.config/opencode/plugins/dspeak
 
 ```ts
 import { Plugin } from "@opencode/plugin"
-export default Plugin.define({ id: "alexzzzz.deepseek-peak.server", async setup() {} })
+export default Plugin.define({ id: "deepseek-peak", async setup() {} })
 ```
 
 `~/.config/opencode/plugins/dspeak/tui.tsx`:

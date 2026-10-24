@@ -289,7 +289,7 @@ function StatusPeak(props) {
   })();
 }
 var mod = {
-  id: "alexzzzz.deepseek-peak.tui",
+  id: "deepseek-peak.tui",
   setup(context) {
     assertSupportedHost(context.app.version);
     const [cache, updateCache] = context.storage.store(SCHEDULE_CACHE_KEY, {

@@ -265,7 +265,7 @@ function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now:
 }
 
 const mod: Plugin.Definition = {
-  id: "alexzzzz.deepseek-peak.tui",
+  id: "deepseek-peak.tui",
 
   setup(context) {
     assertSupportedHost(context.app.version)
