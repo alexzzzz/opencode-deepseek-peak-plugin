@@ -17,6 +17,14 @@ from the repository, so the entry point has to exist without a build step.
 external, because the host supplies those and a second copy would break the
 renderer.
 
+The build ends by importing its own output. A bundle compiled against the DOM
+renderer imports `solid-js/web`, which the host resolves to the SSR stub, and the
+stub throws while the module evaluates, so the build would otherwise succeed and
+only a reader of the running TUI would see the failure. Loading the bundle here
+turns that into a failed build. `@opentui/core`, `@opentui/solid` and `solid-js`
+sit in `devDependencies` so the check runs locally; keep them on the versions the
+host line declares, because the check has to load the same renderer the host does.
+
 ## What to keep intact
 
 The feature is tested at exactly one seam: `renderSidebarLine({ body, now, cacheAgeMs })`
