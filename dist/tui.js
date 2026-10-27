@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: WTFPL
 
 // src/tui.tsx
-import { template as _$template } from "solid-js/web";
-import { createComponent as _$createComponent } from "solid-js/web";
-import { setAttribute as _$setAttribute } from "solid-js/web";
-import { effect as _$effect } from "solid-js/web";
-import { insert as _$insert } from "solid-js/web";
 import { Show, onCleanup, onMount, createMemo, createSignal } from "solid-js";
 
 // src/peak-line.ts
@@ -133,18 +128,14 @@ function toneForRunOut(minutesLeft) {
 }
 
 // src/tui.tsx
-var _tmpl$ = /* @__PURE__ */ _$template(`<box flexdirection=row><text></text><text></text><text>`);
-var _tmpl$2 = /* @__PURE__ */ _$template(`<svg><text>\u25CF</svg>`, false, true, false);
+import { jsx, jsxs } from "@opentui/solid/jsx-runtime";
 var SIDEBAR_SLOT = "sidebar.content";
 var STATUS_SLOT = "prompt.footer.status";
 var SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
 var SCHEDULE_URL = "https://opencode.ai/v2/docs/console/go/";
 var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule";
 var TICK_INTERVAL_MS = 3e4;
-var NO_ENTRY = {
-  body: null,
-  fetchedAtMs: 0
-};
+var NO_ENTRY = { body: null, fetchedAtMs: 0 };
 var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)/;
 var COMPARATOR_PATTERN = /^(>=|<=|>|<|=)?(\d+)\.(\d+)\.(\d+)$/;
 function compare(a, b) {
@@ -165,7 +156,9 @@ function parseRange(range) {
   return range.split(/\s+/).filter((term) => term.length > 0).map((term) => {
     const match = COMPARATOR_PATTERN.exec(term);
     if (match === null) {
-      throw new Error(`opencode-deepseek-peak-plugin: "${term}" in ${SUPPORTED_OPENCODE_RANGE} is not a version range term.`);
+      throw new Error(
+        `opencode-deepseek-peak-plugin: "${term}" in ${SUPPORTED_OPENCODE_RANGE} is not a version range term.`
+      );
     }
     const target = [Number(match[2]), Number(match[3]), Number(match[4])];
     const compareToTarget = COMPARISONS[match[1] ?? ""];
@@ -178,12 +171,16 @@ function parseRange(range) {
 function assertSupportedHost(version) {
   const match = VERSION_PATTERN.exec(version.trim());
   if (match === null) {
-    throw new Error(`opencode-deepseek-peak-plugin: cannot read an opencode version from "${version}", so support for ${SUPPORTED_OPENCODE_RANGE} is unverified. Refusing to render a rate.`);
+    throw new Error(
+      `opencode-deepseek-peak-plugin: cannot read an opencode version from "${version}", so support for ${SUPPORTED_OPENCODE_RANGE} is unverified. Refusing to render a rate.`
+    );
   }
   const current = [Number(match[1]), Number(match[2]), Number(match[3])];
   const supported = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current));
   if (!supported) {
-    throw new Error(`opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ${SUPPORTED_OPENCODE_RANGE}. Refusing to render a rate on an unverified host.`);
+    throw new Error(
+      `opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ${SUPPORTED_OPENCODE_RANGE}. Refusing to render a rate on an unverified host.`
+    );
   }
 }
 function cacheAgeMs(cache, nowMs) {
@@ -195,18 +192,12 @@ function needsFetch(cache, nowMs) {
   return age === null || age > MAX_CACHE_AGE_MS;
 }
 async function refreshSchedule(updateCache, signal) {
-  const response = await fetch(SCHEDULE_URL, {
-    signal
-  });
+  const response = await fetch(SCHEDULE_URL, { signal });
   if (!response.ok) {
     throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`);
   }
   const body = await response.text();
-  if (renderSidebarLine({
-    body,
-    now: /* @__PURE__ */ new Date(),
-    cacheAgeMs: 0
-  }) === UNKNOWN_LINE) {
+  if (renderSidebarLine({ body, now: /* @__PURE__ */ new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
     throw new Error("opencode-deepseek-peak-plugin: page no longer carries a parseable peak-hours sentence.");
   }
   await updateCache((draft) => {
@@ -239,39 +230,16 @@ function PeakLine(props) {
       cacheAgeMs: cacheAgeMs(props.cache, now.getTime())
     });
   });
-  return (() => {
-    var _el$ = _tmpl$(), _el$2 = _el$.firstChild, _el$3 = _el$2.nextSibling, _el$4 = _el$3.nextSibling;
-    _$insert(_el$2, () => view().prefix);
-    _$insert(_el$3, () => view().state);
-    _$insert(_el$4, () => view().suffix);
-    _$effect((_p$) => {
-      var _v$ = props.context.theme.text.muted, _v$2 = toneColour(props.context, view().tone), _v$3 = props.context.theme.text.muted;
-      _v$ !== _p$.e && _$setAttribute(_el$2, "fg", _p$.e = _v$);
-      _v$2 !== _p$.t && _$setAttribute(_el$3, "fg", _p$.t = _v$2);
-      _v$3 !== _p$.a && _$setAttribute(_el$4, "fg", _p$.a = _v$3);
-      return _p$;
-    }, {
-      e: void 0,
-      t: void 0,
-      a: void 0
-    });
-    return _el$;
-  })();
+  return /* @__PURE__ */ jsxs("box", { flexDirection: "row", children: [
+    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: view().prefix }),
+    /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, view().tone), children: view().state }),
+    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: view().suffix })
+  ] });
 }
 function SidebarPeak(props) {
   onMount(() => props.onMounted());
   onCleanup(() => props.onUnmounted());
-  return _$createComponent(PeakLine, {
-    get context() {
-      return props.context;
-    },
-    get cache() {
-      return props.cache;
-    },
-    get now() {
-      return props.now;
-    }
-  });
+  return /* @__PURE__ */ jsx(PeakLine, { context: props.context, cache: props.cache, now: props.now });
 }
 function StatusPeak(props) {
   const view = createMemo(() => {
@@ -282,11 +250,7 @@ function StatusPeak(props) {
       cacheAgeMs: cacheAgeMs(props.cache, now.getTime())
     });
   });
-  return (() => {
-    var _el$5 = _tmpl$2();
-    _$effect(() => _$setAttribute(_el$5, "fg", toneColour(props.context, view().tone)));
-    return _el$5;
-  })();
+  return /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, view().tone), children: "\u25CF" });
 }
 var mod = {
   id: "deepseek-peak.tui",
@@ -304,32 +268,24 @@ var mod = {
     }, 150);
     const releaseSidebarSlot = context.ui.slot({
       append: SIDEBAR_SLOT,
-      render: () => _$createComponent(SidebarPeak, {
-        context,
-        cache,
-        now,
-        onMounted: () => {
-          if (mountCheck !== void 0) clearTimeout(mountCheck);
-          mountCheck = void 0;
-          setSidebarMounted(true);
-        },
-        onUnmounted: () => setSidebarMounted(false)
-      })
+      render: () => /* @__PURE__ */ jsx(
+        SidebarPeak,
+        {
+          context,
+          cache,
+          now,
+          onMounted: () => {
+            if (mountCheck !== void 0) clearTimeout(mountCheck);
+            mountCheck = void 0;
+            setSidebarMounted(true);
+          },
+          onUnmounted: () => setSidebarMounted(false)
+        }
+      )
     });
     const releaseStatusSlot = context.ui.slot({
       append: STATUS_SLOT,
-      render: () => _$createComponent(Show, {
-        get when() {
-          return sidebarMounted() === false;
-        },
-        get children() {
-          return _$createComponent(StatusPeak, {
-            context,
-            cache,
-            now
-          });
-        }
-      })
+      render: () => /* @__PURE__ */ jsx(Show, { when: sidebarMounted() === false, children: /* @__PURE__ */ jsx(StatusPeak, { context, cache, now }) })
     });
     const inflight = new AbortController();
     if (needsFetch(cache, now().getTime())) {
