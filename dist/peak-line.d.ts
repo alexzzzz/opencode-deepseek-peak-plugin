@@ -6,6 +6,8 @@
  * line on Windows, macOS and Linux.
  */
 export declare const UNKNOWN_LINE = "DeepSeek: unknown";
+/** The public Go catalog that carries the current DeepSeek price multipliers. */
+export declare const SCHEDULE_URL = "https://opencode.ai/inference/go/v1/models";
 /**
  * A cache entry older than this is treated as no entry at all.
  *
@@ -15,7 +17,7 @@ export declare const UNKNOWN_LINE = "DeepSeek: unknown";
  */
 export declare const MAX_CACHE_AGE_MS: number;
 export interface SidebarLineInput {
-    /** The fetched page body. `null` when no fetch has ever succeeded. */
+    /** The fetched schedule body. `null` when no fetch has ever succeeded. */
     readonly body: string | null;
     /** The moment the line is rendered for. Never read from the host clock. */
     readonly now: Date;

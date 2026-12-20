@@ -4,8 +4,11 @@ import { fileURLToPath } from "node:url"
 
 import { evaluateSchedule, renderSidebarLine } from "../src/peak-line"
 
-/** Trimmed capture of https://opencode.ai/v2/docs/console/go/ as served on 2026-10-14. */
+/** Trimmed capture of the former prose schedule source. */
 const PAGE = readFileSync(fileURLToPath(new URL("./fixtures/console-go.html", import.meta.url)), "utf8")
+
+/** Public Go model catalog carrying DeepSeek's structured price multipliers. */
+const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
 
 /** A cache entry an hour old is comfortably fresh. */
 const FRESH_MS = 60 * 60 * 1000
@@ -13,7 +16,7 @@ const FRESH_MS = 60 * 60 * 1000
 /** Monday 12 October 2026, a weekday the captured page describes. */
 const MONDAY = "2026-10-12"
 
-function lineAt(iso: string, body: string | null = PAGE, cacheAgeMs: number | null = FRESH_MS) {
+function lineAt(iso: string, body: string | null = MODELS, cacheAgeMs: number | null = FRESH_MS) {
   return renderSidebarLine({ body, now: new Date(iso), cacheAgeMs })
 }
 
@@ -155,8 +158,69 @@ describe("page parse", () => {
   })
 })
 
+describe("model catalog parse", () => {
+  const INSIDE_PEAK = `${MONDAY}T02:16:00Z`
+  const multiplier = JSON.parse(MODELS).data[0].cost.text.multipliers[0]
+
+  function catalogWith(value: unknown, canonicalId = "deepseek/test") {
+    return JSON.stringify({
+      data: [{ id: "deepseek-test", canonical_id: canonicalId, cost: { text: { multipliers: [value] } } }],
+    })
+  }
+
+  test("a structured DeepSeek price multiplier renders the schedule", () => {
+    expect(lineAt(INSIDE_PEAK, MODELS)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("a future DeepSeek model is found by its provider, not a hardcoded model name", () => {
+    const rotated = JSON.stringify({
+      data: [{ canonical_id: "deepseek/future-model", cost: { text: { multipliers: [multiplier] } } }],
+    })
+    expect(lineAt(INSIDE_PEAK, rotated)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("another provider is ignored even when its model ID starts with deepseek", () => {
+    expect(lineAt(INSIDE_PEAK, catalogWith(multiplier, "other/deepseek-test"))).toBe("DeepSeek: unknown")
+  })
+
+  test("the documented top-level cost multipliers shape is accepted", () => {
+    const body = JSON.stringify({
+      data: [{ canonical_id: "deepseek/test", cost: { multipliers: [multiplier] } }],
+    })
+    expect(lineAt(INSIDE_PEAK, body)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("a multiplier that does not raise the price is not a peak window", () => {
+    expect(lineAt(INSIDE_PEAK, catalogWith({ ...multiplier, factor: 1 }))).toBe("DeepSeek: unknown")
+  })
+
+  test("different DeepSeek schedules render unknown instead of picking one model", () => {
+    const changed = structuredClone(multiplier)
+    changed.when.any[1].all[0].utc_hours.gte = "07:00"
+    const body = JSON.stringify({
+      data: [
+        { canonical_id: "deepseek/a", cost: { text: { multipliers: [multiplier] } } },
+        { canonical_id: "deepseek/b", cost: { text: { multipliers: [changed] } } },
+      ],
+    })
+    expect(lineAt(INSIDE_PEAK, body)).toBe("DeepSeek: unknown")
+  })
+
+  test("an invalid UTC boundary renders unknown instead of guessing", () => {
+    const invalid = structuredClone(multiplier)
+    invalid.when.any[0].all[0].utc_hours.gte = "24:00"
+    expect(lineAt(INSIDE_PEAK, catalogWith(invalid))).toBe("DeepSeek: unknown")
+  })
+
+  test("window order in the catalog does not change the answer", () => {
+    const reversed = structuredClone(multiplier)
+    reversed.when.any.reverse()
+    expect(lineAt(INSIDE_PEAK, catalogWith(reversed))).toBe("DeepSeek: peak (1h 44m)")
+  })
+})
+
 describe("line tone", () => {
-  function toneAt(iso: string, body: string | null = PAGE, cacheAgeMs: number | null = FRESH_MS) {
+  function toneAt(iso: string, body: string | null = MODELS, cacheAgeMs: number | null = FRESH_MS) {
     return evaluateSchedule({ body, now: new Date(iso), cacheAgeMs }).tone
   }
 

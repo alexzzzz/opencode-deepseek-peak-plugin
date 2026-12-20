@@ -8,16 +8,14 @@
  *     bun test ./tests/live/contract.live.ts
  *     bun run test:live
  *
- * What it checks: the real page still yields a parseable sentence and still
- * yields two peak windows. It asserts shape, not the exact hours, so a
+ * What it checks: the real catalog still yields a parseable DeepSeek schedule
+ * and still yields two peak windows. It asserts shape, not the exact hours, so a
  * legitimate change to the schedule does not need a code change to be noticed.
  */
 
 import { expect, test } from "bun:test"
 
-import { renderSidebarLine } from "../../src/peak-line"
-
-const SOURCE_URL = "https://opencode.ai/v2/docs/console/go/"
+import { renderSidebarLine, SCHEDULE_URL } from "../../src/peak-line"
 
 /** Monday, scanned at one-minute resolution for the whole UTC day. */
 const PROBE_DAY = "2026-10-12"
@@ -41,14 +39,14 @@ function peakRunStarts(lines: string[]): number[] {
   return starts
 }
 
-test("the live page still renders a state for every minute of a weekday", async () => {
-  const body = await fetch(SOURCE_URL).then((response) => response.text())
+test("the live catalog still renders a state for every minute of a weekday", async () => {
+  const body = await fetch(SCHEDULE_URL).then((response) => response.text())
 
   expect(linesForOneUtcDay(body).filter((line) => line === "DeepSeek: unknown")).toEqual([])
 }, 60_000)
 
-test("the live page still yields two peak windows", async () => {
-  const body = await fetch(SOURCE_URL).then((response) => response.text())
+test("the live catalog still yields two peak windows", async () => {
+  const body = await fetch(SCHEDULE_URL).then((response) => response.text())
 
   expect(peakRunStarts(linesForOneUtcDay(body))).toHaveLength(2)
 }, 60_000)

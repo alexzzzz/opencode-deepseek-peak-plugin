@@ -1,0 +1,36 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "deepseek-v4.1-flash",
+      "canonical_id": "deepseek/deepseek-v4.1-flash-1017",
+      "family": "deepseek-flash",
+      "cost": {
+        "text": {
+          "multipliers": [
+            {
+              "when": {
+                "utc_days": { "in": ["mon", "tue", "wed", "thu", "fri"] },
+                "any": [
+                  {
+                    "all": [
+                      { "utc_hours": { "gte": "01:00" } },
+                      { "utc_hours": { "lt": "04:00" } }
+                    ]
+                  },
+                  {
+                    "all": [
+                      { "utc_hours": { "gte": "06:00" } },
+                      { "utc_hours": { "lt": "10:00" } }
+                    ]
+                  }
+                ]
+              },
+              "factor": 2
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

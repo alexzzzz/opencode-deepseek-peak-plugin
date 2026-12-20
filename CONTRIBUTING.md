@@ -6,7 +6,7 @@ Thanks for taking a look. Two commands cover everything.
 bun install        # install dependencies
 bun run build      # bundle src/tui.tsx to dist/tui.js + dist/*.d.ts
 bun test           # the fixture suite, no network
-bun run test:live  # the live contract test, fetches the real OpenCode Go page
+bun run test:live  # the live contract test, fetches the public Go model catalog
 bunx tsc --noEmit  # typecheck against the installed @opencode/plugin types
 ```
 
@@ -49,8 +49,8 @@ instead.
 
 ## Live contract test
 
-The schedule is announced in prose and has already been reworded twice. The live
-test fetches `https://opencode.ai/v2/docs/console/go/` and asserts the parser
-still finds both peak windows. It is excluded from `bun test` on purpose, so a
-docs outage never fails a local build; run it yourself with `bun run test:live`
-when you want to check the page.
+The schedule is carried as structured DeepSeek price multipliers. The live test
+fetches `https://opencode.ai/inference/go/v1/models` and asserts the parser still
+finds both peak windows. It is excluded from `bun test` on purpose, so a catalog
+outage never fails a local build; run it yourself with `bun run test:live` when
+you want to check the source.

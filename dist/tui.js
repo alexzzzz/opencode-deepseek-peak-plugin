@@ -5,6 +5,7 @@ import { Show, onCleanup, onMount, createMemo, createSignal } from "solid-js";
 
 // src/peak-line.ts
 var UNKNOWN_LINE = "DeepSeek: unknown";
+var SCHEDULE_URL = "https://opencode.ai/inference/go/v1/models";
 var MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1e3;
 var MINUTE_MS = 6e4;
 var DAY_MS = 24 * 60 * MINUTE_MS;
@@ -19,6 +20,15 @@ var WEEKDAY_NAMES = [
   "friday",
   "saturday"
 ];
+var WEEKDAY_NUMBERS = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6
+};
 function renderSidebarLine(input) {
   return evaluateSchedule(input).line;
 }
@@ -61,7 +71,101 @@ function evaluateSchedule(input) {
     tone: toneForRunOut(msUntilChange / MINUTE_MS)
   };
 }
-function parseSchedule(html) {
+function parseSchedule(body) {
+  try {
+    return parseCatalogSchedule(JSON.parse(body));
+  } catch {
+    return parsePageSchedule(body);
+  }
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function parseCatalogSchedule(value) {
+  if (!isRecord(value) || !Array.isArray(value.data)) return null;
+  let schedule = null;
+  for (const model of value.data) {
+    if (!isDeepSeekModel(model) || !isRecord(model.cost)) continue;
+    const text = model.cost.text;
+    const multipliers = isRecord(text) && Array.isArray(text.multipliers) ? text.multipliers : model.cost.multipliers;
+    if (!Array.isArray(multipliers)) continue;
+    for (const multiplier of multipliers) {
+      if (!isRecord(multiplier) || typeof multiplier.factor !== "number" || multiplier.factor <= 1) continue;
+      const candidate = parseMultiplier(multiplier.when);
+      if (candidate === null) return null;
+      if (schedule === null) schedule = candidate;
+      else if (!sameSchedule(schedule, candidate)) return null;
+    }
+  }
+  return schedule;
+}
+function sameSchedule(a, b) {
+  if (a.days.size !== b.days.size || a.windows.length !== b.windows.length) return false;
+  if ([...a.days].some((day) => !b.days.has(day))) return false;
+  return a.windows.every(
+    (window, index) => window.startMin === b.windows[index].startMin && window.endMin === b.windows[index].endMin
+  );
+}
+function isDeepSeekModel(value) {
+  if (!isRecord(value)) return false;
+  if (typeof value.canonical_id === "string") {
+    return value.canonical_id.toLowerCase().startsWith("deepseek/");
+  }
+  return [value.id, value.family].some(
+    (name) => typeof name === "string" && /^deepseek(?:[-/]|$)/i.test(name)
+  );
+}
+function parseMultiplier(value) {
+  if (!isRecord(value)) return null;
+  const utcDays = value.utc_days;
+  if (!isRecord(utcDays) || !Array.isArray(utcDays.in) || utcDays.in.length === 0) return null;
+  const days = /* @__PURE__ */ new Set();
+  for (const day of utcDays.in) {
+    if (typeof day !== "string") return null;
+    const name = day.toLowerCase();
+    const weekday = WEEKDAY_NUMBERS[name] ?? (WEEKDAY_NAMES.includes(name) ? WEEKDAY_NAMES.indexOf(name) : void 0);
+    if (weekday === void 0) return null;
+    days.add(weekday);
+  }
+  if (!Array.isArray(value.any)) return null;
+  const windows = [];
+  for (const branch of value.any) {
+    if (!isRecord(branch) || !Array.isArray(branch.all)) return null;
+    let startMin = null;
+    let endMin = null;
+    for (const condition of branch.all) {
+      if (!isRecord(condition) || !isRecord(condition.utc_hours)) return null;
+      const hours = condition.utc_hours;
+      if (hours.gte !== void 0) {
+        if (typeof hours.gte !== "string") return null;
+        startMin = parseUtcMinutes(hours.gte);
+        if (startMin === null) return null;
+      }
+      if (hours.lt !== void 0) {
+        if (typeof hours.lt !== "string") return null;
+        endMin = parseUtcMinutes(hours.lt);
+        if (endMin === null) return null;
+      }
+    }
+    if (startMin === null || endMin === null || startMin >= endMin) return null;
+    windows.push({ startMin, endMin });
+  }
+  if (windows.length === 0) return null;
+  windows.sort((a, b) => a.startMin - b.startMin);
+  for (let index = 1; index < windows.length; index++) {
+    if (windows[index].startMin < windows[index - 1].endMin) return null;
+  }
+  return { windows, days };
+}
+function parseUtcMinutes(value) {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (match === null) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+function parsePageSchedule(html) {
   const text = html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ");
   const match = PEAK_HOURS_SENTENCE.exec(text);
   if (match === null) return null;
@@ -132,8 +236,7 @@ import { jsx, jsxs } from "@opentui/solid/jsx-runtime";
 var SIDEBAR_SLOT = "sidebar.content";
 var STATUS_SLOT = "prompt.footer.status";
 var SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
-var SCHEDULE_URL = "https://opencode.ai/v2/docs/console/go/";
-var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule";
+var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2";
 var TICK_INTERVAL_MS = 3e4;
 var NO_ENTRY = { body: null, fetchedAtMs: 0 };
 var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)/;
@@ -198,7 +301,7 @@ async function refreshSchedule(updateCache, signal) {
   }
   const body = await response.text();
   if (renderSidebarLine({ body, now: /* @__PURE__ */ new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
-    throw new Error("opencode-deepseek-peak-plugin: page no longer carries a parseable peak-hours sentence.");
+    throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.");
   }
   await updateCache((draft) => {
     draft.body = body;

@@ -35,7 +35,7 @@ with the checkout path in the re-export, for example:
 
 ```tsx
 /** @jsxImportSource @opentui/solid */
-export { default } from "G:/repos/opencode-deepseek-peak-plugin/src/tui.tsx"
+export { default } from "G:/repos/opencode-plugins/deepseek-peak-plugin/src/tui.tsx"
 ```
 
 Then restart `opencode`. Expected: it starts without a crash, and `bun test` in

@@ -1,6 +1,6 @@
 # opencode-deepseek-peak-plugin
 
-Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long remains until the rate changes. The schedule comes from [OpenCode's published Go page](https://opencode.ai/v2/docs/console/go/); the plugin never guesses and never carries stale data.
+Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long remains until the rate changes. The schedule comes from [OpenCode's public Go model catalog](https://opencode.ai/inference/go/v1/models); the plugin never guesses and never carries stale data.
 
 ## Install
 
@@ -82,13 +82,13 @@ word is not repeated there, only the dot.
 
 ## Where the schedule comes from
 
-The rates are read from OpenCode's published Go page, not guessed: <https://opencode.ai/v2/docs/console/go/>. OpenCode's page is the authority, not DeepSeek's own page.
+The rates are read from the structured price multipliers for DeepSeek in [OpenCode's public Go model catalog](https://opencode.ai/inference/go/v1/models), not guessed. The catalog is the authority, not DeepSeek's own page. See the [model list API documentation](https://opencode.ai/docs/console/api/models) for the response format.
 
-**The schedule has no holiday calendar.** OpenCode's published page states a Monday–Friday rule and omits the holiday exclusion that DeepSeek's own page states; during a week when the underlying provider charges off-peak, the plugin may report `peak`. It errs toward the reader assuming a cost is higher, never lower. The rule as of the last verification: peak 01:00–04:00 and 06:00–10:00 UTC, Monday through Friday; everything else is off-peak.
+**The schedule has no holiday calendar.** The catalog names UTC weekdays and time windows but no holiday exclusion that DeepSeek's own page states; during a week when the underlying provider charges off-peak, the plugin may report `peak`. It errs toward the reader assuming a cost is higher, never lower.
 
 ## Reliability
 
-If the schedule could not be confirmed — a fetch failure, or a cached entry older than 24 hours — the line says `unknown`, never a stale figure.
+If the schedule could not be confirmed — a catalog fetch failure, a missing DeepSeek multiplier, or a cached entry older than 24 hours — the line says `unknown`, never a stale figure.
 
 The schedule is fetched at most once per day and is not fetched at all if a fresh cache exists at startup, so opencode starts instantly. Restarting repeatedly does not re-fetch.
 
@@ -110,7 +110,7 @@ WTFPL v2. See [LICENSE](./LICENSE).
 
 ## Troubleshooting
 
-- The line says `unknown`: confirm `opencode.ai` is reachable from the machine running opencode. The plugin writes nothing to the terminal, so check connectivity with `curl` or your browser. A cached entry older than 24 hours also renders `unknown`.
+- The line says `unknown`: confirm `https://opencode.ai/inference/go/v1/models` is reachable from the machine running opencode. The plugin writes nothing to the terminal, so check connectivity with `curl` or your browser. A cached entry older than 24 hours also renders `unknown`.
 - The sidebar line never appears, at any width: the plugin probably is not loaded. Follow step 1 of [docs/live-check.md](./docs/live-check.md), which explains why a bare path in `plugins` is not enough for a TUI-only package.
-- Switching models does not change the state, because both DeepSeek models share one schedule.
-- The plugin does not name a specific model: the roster has rotated more than once and the plugin follows the page, not a model name.
+- Switching models does not change the state, because the DeepSeek models share one schedule.
+- The plugin does not name a specific model: the roster rotates, and the plugin follows the DeepSeek provider in the catalog.

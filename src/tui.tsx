@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 // The wiring between the host and the tested seam. Everything that decides what
-// the line says lives in `peak-line.ts`; this module only moves a page body, a
+// the line says lives in `peak-line.ts`; this module only moves a catalog body, a
 // moment and a cache age in and out of it.
 //
 // The jsx pragma above must stay on one line: given a multi-line leading block
@@ -9,7 +9,16 @@
 import { Show, onCleanup, onMount, createEffect, createMemo, createSignal } from "solid-js"
 import type { Plugin } from "@opencode/plugin/tui"
 
-import { evaluateSchedule, MAX_CACHE_AGE_MS, renderSidebarLine, UNKNOWN_LINE, type LineTone } from "./peak-line.js"
+import {
+  evaluateSchedule,
+  MAX_CACHE_AGE_MS,
+  renderSidebarLine,
+  SCHEDULE_URL,
+  UNKNOWN_LINE,
+  type LineTone,
+} from "./peak-line.js"
+
+export { SCHEDULE_URL }
 
 /**
  * The only place a render slot is named. Moving the line to another slot is a
@@ -31,11 +40,8 @@ export const STATUS_SLOT = "prompt.footer.status"
  */
 export const SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0"
 
-/** The page that defines the rates the subscriber is billed against. */
-export const SCHEDULE_URL = "https://opencode.ai/v2/docs/console/go/"
-
-/** Durable storage key holding the last verified page body. */
-export const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule"
+/** Durable storage key holding the last verified catalog body. */
+export const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2"
 
 /** How often the line is re-evaluated. */
 export const TICK_INTERVAL_MS = 30_000
@@ -49,7 +55,7 @@ export const TICK_INTERVAL_MS = 30_000
  * constrains it to an object.
  */
 interface ScheduleCache {
-  /** The fetched page body, or null when no fetch has ever succeeded. */
+  /** The fetched catalog body, or null when no fetch has ever succeeded. */
   body: string | null
   /** Epoch milliseconds of the fetch that produced `body`; 0 when there is none. */
   fetchedAtMs: number
@@ -144,7 +150,7 @@ function needsFetch(cache: ScheduleCache, nowMs: number): boolean {
 }
 
 /**
- * Fetch the page and publish it. Never throws: a failure leaves the cache
+ * Fetch the catalog and publish it. Never throws: a failure leaves the cache
  * absent, which the seam renders as `unknown`.
  */
 async function refreshSchedule(
@@ -158,11 +164,12 @@ async function refreshSchedule(
   const body = await response.text()
 
   // Only cache when the body actually carries a parseable schedule. A 2xx
-  // page that no longer matches the sentence is not a *verified* schedule
-  // (the spec: durable storage holds the last verified schedule). Caching it
-  // would mark an unverified body fresh for 24 h and show `unknown` all day.
+  // catalog that no longer matches a DeepSeek multiplier is not a *verified*
+  // schedule (the spec: durable storage holds the last verified schedule).
+  // Caching it would mark an unverified body fresh for 24 h and show `unknown`
+  // all day.
   if (renderSidebarLine({ body, now: new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
-    throw new Error("opencode-deepseek-peak-plugin: page no longer carries a parseable peak-hours sentence.")
+    throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.")
   }
 
   await updateCache((draft) => {

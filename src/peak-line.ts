@@ -8,6 +8,9 @@
 
 export const UNKNOWN_LINE = "DeepSeek: unknown"
 
+/** The public Go catalog that carries the current DeepSeek price multipliers. */
+export const SCHEDULE_URL = "https://opencode.ai/inference/go/v1/models"
+
 /**
  * A cache entry older than this is treated as no entry at all.
  *
@@ -22,7 +25,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 const MINUTES_PER_DAY = 24 * 60
 
 export interface SidebarLineInput {
-  /** The fetched page body. `null` when no fetch has ever succeeded. */
+  /** The fetched schedule body. `null` when no fetch has ever succeeded. */
   readonly body: string | null
   /** The moment the line is rendered for. Never read from the host clock. */
   readonly now: Date
@@ -44,8 +47,8 @@ interface Schedule {
 }
 
 /**
- * The peak-hours sentence, not the pricing table. The table carries the same
- * rates once per plan tab, so parsing it yields duplicates.
+ * Former prose schedule parser. Kept so older captured page bodies still work
+ * at the tested seam.
  */
 const PEAK_HOURS_SENTENCE =
   /peak hours are (\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+and\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+UTC,\s*([A-Za-z]+)\s+(?:through|to|-)\s*([A-Za-z]+)/i
@@ -59,6 +62,16 @@ const WEEKDAY_NAMES = [
   "friday",
   "saturday",
 ]
+
+const WEEKDAY_NUMBERS: Readonly<Record<string, number>> = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+}
 
 export function renderSidebarLine(input: SidebarLineInput): string {
   return evaluateSchedule(input).line
@@ -137,7 +150,119 @@ export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
   }
 }
 
-function parseSchedule(html: string): Schedule | null {
+function parseSchedule(body: string): Schedule | null {
+  try {
+    return parseCatalogSchedule(JSON.parse(body))
+  } catch {
+    return parsePageSchedule(body)
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function parseCatalogSchedule(value: unknown): Schedule | null {
+  if (!isRecord(value) || !Array.isArray(value.data)) return null
+
+  let schedule: Schedule | null = null
+  for (const model of value.data) {
+    if (!isDeepSeekModel(model) || !isRecord(model.cost)) continue
+    const text = model.cost.text
+    const multipliers =
+      isRecord(text) && Array.isArray(text.multipliers) ? text.multipliers : model.cost.multipliers
+    if (!Array.isArray(multipliers)) continue
+
+    for (const multiplier of multipliers) {
+      if (!isRecord(multiplier) || typeof multiplier.factor !== "number" || multiplier.factor <= 1) continue
+      const candidate = parseMultiplier(multiplier.when)
+      if (candidate === null) return null
+      if (schedule === null) schedule = candidate
+      else if (!sameSchedule(schedule, candidate)) return null
+    }
+  }
+
+  return schedule
+}
+
+function sameSchedule(a: Schedule, b: Schedule): boolean {
+  if (a.days.size !== b.days.size || a.windows.length !== b.windows.length) return false
+  if ([...a.days].some((day) => !b.days.has(day))) return false
+  return a.windows.every(
+    (window, index) =>
+      window.startMin === b.windows[index]!.startMin && window.endMin === b.windows[index]!.endMin,
+  )
+}
+
+function isDeepSeekModel(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.canonical_id === "string") {
+    return value.canonical_id.toLowerCase().startsWith("deepseek/")
+  }
+  return [value.id, value.family].some(
+    (name) => typeof name === "string" && /^deepseek(?:[-/]|$)/i.test(name),
+  )
+}
+
+function parseMultiplier(value: unknown): Schedule | null {
+  if (!isRecord(value)) return null
+  const utcDays = value.utc_days
+  if (!isRecord(utcDays) || !Array.isArray(utcDays.in) || utcDays.in.length === 0) return null
+
+  const days = new Set<number>()
+  for (const day of utcDays.in) {
+    if (typeof day !== "string") return null
+    const name = day.toLowerCase()
+    const weekday = WEEKDAY_NUMBERS[name] ?? (WEEKDAY_NAMES.includes(name) ? WEEKDAY_NAMES.indexOf(name) : undefined)
+    if (weekday === undefined) return null
+    days.add(weekday)
+  }
+
+  if (!Array.isArray(value.any)) return null
+  const windows: Window[] = []
+  for (const branch of value.any) {
+    if (!isRecord(branch) || !Array.isArray(branch.all)) return null
+    let startMin: number | null = null
+    let endMin: number | null = null
+
+    for (const condition of branch.all) {
+      if (!isRecord(condition) || !isRecord(condition.utc_hours)) return null
+      const hours = condition.utc_hours
+      if (hours.gte !== undefined) {
+        if (typeof hours.gte !== "string") return null
+        startMin = parseUtcMinutes(hours.gte)
+        if (startMin === null) return null
+      }
+      if (hours.lt !== undefined) {
+        if (typeof hours.lt !== "string") return null
+        endMin = parseUtcMinutes(hours.lt)
+        if (endMin === null) return null
+      }
+    }
+
+    if (startMin === null || endMin === null || startMin >= endMin) return null
+    windows.push({ startMin, endMin })
+  }
+
+  if (windows.length === 0) return null
+  windows.sort((a, b) => a.startMin - b.startMin)
+  for (let index = 1; index < windows.length; index++) {
+    if (windows[index]!.startMin < windows[index - 1]!.endMin) return null
+  }
+
+  return { windows, days }
+}
+
+function parseUtcMinutes(value: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value)
+  if (match === null) return null
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours > 23 || minutes > 59) return null
+  return hours * 60 + minutes
+}
+
+function parsePageSchedule(html: string): Schedule | null {
   const text = html
     .replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;/gi, " ")
