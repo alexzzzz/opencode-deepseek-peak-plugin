@@ -6,7 +6,7 @@
  * line on Windows, macOS and Linux.
  */
 
-export const UNKNOWN_LINE = "DeepSeek: unknown"
+const UNKNOWN_LINE = "DeepSeek: unknown"
 
 /** The public Go catalog that carries the current DeepSeek price multipliers. */
 export const SCHEDULE_URL = "https://opencode.ai/inference/go/v1/models"
@@ -334,10 +334,10 @@ function formatDuration(ms: number): string {
 export type LineTone = "peak" | "urgent" | "warning" | "calm" | "unknown"
 
 /** Under this many minutes left in the current run, it is about to flip. */
-export const URGENT_MINUTES = 5
+const URGENT_MINUTES = 5
 
 /** At or under this many minutes left, the flip is close enough to act on. */
-export const WARNING_MINUTES = 15
+const WARNING_MINUTES = 15
 
 function toneForRunOut(minutesLeft: number): LineTone {
   if (minutesLeft < URGENT_MINUTES) return "urgent"

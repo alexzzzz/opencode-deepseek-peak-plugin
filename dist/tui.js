@@ -432,11 +432,5 @@ var mod = {
 };
 var tui_default = mod;
 export {
-  SCHEDULE_CACHE_KEY,
-  SCHEDULE_URL,
-  SIDEBAR_SLOT,
-  STATUS_SLOT,
-  SUPPORTED_OPENCODE_RANGE,
-  TICK_INTERVAL_MS,
   tui_default as default
 };

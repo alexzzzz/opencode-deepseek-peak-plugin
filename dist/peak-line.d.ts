@@ -5,7 +5,6 @@
  * clock and never reads the host timezone, so the same inputs render the same
  * line on Windows, macOS and Linux.
  */
-export declare const UNKNOWN_LINE = "DeepSeek: unknown";
 /** The public Go catalog that carries the current DeepSeek price multipliers. */
 export declare const SCHEDULE_URL = "https://opencode.ai/inference/go/v1/models";
 /**
@@ -66,7 +65,3 @@ export declare function hasParseableSchedule(body: string | null): boolean;
  * like one.
  */
 export type LineTone = "peak" | "urgent" | "warning" | "calm" | "unknown";
-/** Under this many minutes left in the current run, it is about to flip. */
-export declare const URGENT_MINUTES = 5;
-/** At or under this many minutes left, the flip is close enough to act on. */
-export declare const WARNING_MINUTES = 15;
