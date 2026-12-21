@@ -38,14 +38,12 @@ function run(command, args, options = {}) {
   const useShell = process.platform === "win32" && command === "npm"
   const r = useShell
     ? spawnSync(`npm ${args.map(quoteForCmd).join(" ")}`, {
-        stdio: options.capture ? "pipe" : "inherit",
-        encoding: "utf8",
+        stdio: "inherit",
         shell: true,
         ...options,
       })
     : spawnSync(command, args, {
-        stdio: options.capture ? "pipe" : "inherit",
-        encoding: "utf8",
+        stdio: "inherit",
         ...options,
       })
   if (r.error) throw r.error
