@@ -10,14 +10,12 @@ import { Show, onCleanup, onMount, createEffect, createMemo, createSignal } from
 import type { Plugin } from "@opencode/plugin/tui"
 
 import {
-  evaluateSchedule,
-  renderSidebarLine,
   SCHEDULE_URL,
-  UNKNOWN_LINE,
   type LineTone,
   type ScheduleView,
 } from "./peak-line.js"
-import { cacheAgeMs, FETCH_TIMEOUT_MS, shouldFetchSchedule } from "./refresh-policy.js"
+import { FETCH_TIMEOUT_MS, shouldFetchSchedule } from "./refresh-policy.js"
+import { refreshSchedule, scheduleView, type ScheduleCache } from "./refresh-schedule.js"
 import { assertSupportedHost, SUPPORTED_OPENCODE_RANGE } from "./version-guard.js"
 
 export { SCHEDULE_URL, SUPPORTED_OPENCODE_RANGE }
@@ -38,53 +36,11 @@ export const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2"
 export const TICK_INTERVAL_MS = 30_000
 
 /**
- * The durable cache entry.
- *
- * The fields are mutable because `storage.store` hands the writer a draft it
- * expects to be assigned to. A missing entry is spelled `body: null` with
- * `fetchedAtMs: 0`; the store's value type cannot be `null`, because the host
- * constrains it to an object.
+ * The durable cache entry is spelled `body: null` with `fetchedAtMs: 0` when
+ * absent; the store's value type cannot be `null`, because the host constrains
+ * it to an object.
  */
-interface ScheduleCache {
-  /** The fetched catalog body, or null when no fetch has ever succeeded. */
-  body: string | null
-  /** Epoch milliseconds of the fetch that produced `body`; 0 when there is none. */
-  fetchedAtMs: number
-}
-
 const NO_ENTRY: ScheduleCache = { body: null, fetchedAtMs: 0 }
-
-/**
- * Fetch the catalog and publish it. A failure leaves the cache absent, which
- * the seam renders as `unknown`.
- */
-async function refreshSchedule(
-  updateCache: (mutation: (draft: ScheduleCache) => void) => Promise<void>,
-  signal: AbortSignal,
-): Promise<void> {
-  const response = await fetch(SCHEDULE_URL, { signal })
-  if (!response.ok) {
-    throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`)
-  }
-  const body = await response.text()
-  if (signal.aborted) {
-    throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.")
-  }
-
-  // Only cache when the body actually carries a parseable schedule. A 2xx
-  // catalog that no longer matches a DeepSeek multiplier is not a *verified*
-  // schedule (the spec: durable storage holds the last verified schedule).
-  // Caching it would mark an unverified body fresh for 24 h and show `unknown`
-  // all day.
-  if (renderSidebarLine({ body, now: new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
-    throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.")
-  }
-
-  await updateCache((draft) => {
-    draft.body = body
-    draft.fetchedAtMs = Date.now()
-  })
-}
 
 /**
  * Pink for the peak word. The theme carries no pink semantic token, so this is
@@ -168,10 +124,10 @@ const mod: Plugin.Definition = {
     // differs between the two displays.
     const view = createMemo(() => {
       const moment = now()
-      return evaluateSchedule({
+      return scheduleView({
         body: cache.body,
-        now: moment,
-        cacheAgeMs: cacheAgeMs(cache.body, cache.fetchedAtMs, moment.getTime()),
+        fetchedAtMs: cache.fetchedAtMs,
+        nowMs: moment.getTime(),
       })
     })
 
@@ -197,12 +153,17 @@ const mod: Plugin.Definition = {
       const request = new AbortController()
       const abortRequest = () => request.abort()
       lifetime.signal.addEventListener("abort", abortRequest, { once: true })
-      if (lifetime.signal.aborted) request.abort()
       const timeout = setTimeout(() => request.abort(), FETCH_TIMEOUT_MS)
 
       // Deliberately not awaited: setup must not block the first paint, and an
       // escaping rejection makes the host drop the plugin.
-      void refreshSchedule(updateCache, request.signal)
+      void refreshSchedule({
+        fetch,
+        updateCache,
+        nowMs: () => Date.now(),
+        signal: request.signal,
+        setDisplayedNowMs: (nowMs) => setNow(new Date(nowMs)),
+      })
         .then(() => {
           lastFailedAtMs = null
         })
