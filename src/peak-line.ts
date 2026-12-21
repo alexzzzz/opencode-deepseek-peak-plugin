@@ -126,12 +126,12 @@ export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
     }
   }
 
-  const next = nextWindow(schedule, nowMs, weekday, dayStartMs)
-  if (next === null) return unknown
+  const nextMs = nextWindow(schedule, nowMs, weekday, dayStartMs)
+  if (nextMs === null) return unknown
   // The current off-peak run ends where the next peak window opens, which is
   // the moment the rate changes. Same quantity the colour escalates on, so the
   // figure in brackets and the colour of the word never disagree.
-  const msUntilChange = next.startMs - nowMs
+  const msUntilChange = nextMs - nowMs
   const suffix = ` (${formatDuration(msUntilChange)})`
   return {
     line: `DeepSeek: off-peak${suffix}`,
@@ -279,27 +279,23 @@ function openWindow(
   return null
 }
 
-interface NextWindow {
-  readonly window: Window
-  readonly startMs: number
-}
-
 /**
- * The first window that has not opened yet, searching forward through the
- * weekday rule. Searching seven days ahead is enough because the rule repeats.
+ * The opening instant of the first window that has not opened yet, searching
+ * forward through the weekday rule. Searching seven days ahead is enough
+ * because the rule repeats.
  */
 function nextWindow(
   schedule: Schedule,
   nowMs: number,
   weekday: number,
   dayStartMs: number,
-): NextWindow | null {
+): number | null {
   for (let offset = 0; offset <= 7; offset++) {
     if (!schedule.days.has((weekday + offset) % 7)) continue
     const thatDay = dayStartMs + offset * DAY_MS
     for (const window of schedule.windows) {
       const startMs = thatDay + window.startMin * MINUTE_MS
-      if (startMs > nowMs) return { window, startMs }
+      if (startMs > nowMs) return startMs
     }
   }
   return null
