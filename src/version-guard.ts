@@ -17,10 +17,10 @@ export const SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0"
 type Version = readonly [major: number, minor: number, patch: number]
 
 /** `2.0.28`, tolerating a prerelease and/or build suffix, nothing else. */
-const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
+const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
 
-/** One term of a range: `>=`, `<=`, `<`, `>`, `=` or a bare exact version. */
-const COMPARATOR_PATTERN = /^(>=|<=|>|<|=)?(\d+)\.(\d+)\.(\d+)$/
+/** One term of a range: `>=` or `<` followed by an exact numeric triple. */
+const COMPARATOR_PATTERN = /^(>=|<)(\d+)\.(\d+)\.(\d+)$/
 
 function compare(a: Version, b: Version): number {
   for (let index = 0; index < 3; index++) {
@@ -29,13 +29,9 @@ function compare(a: Version, b: Version): number {
   return 0
 }
 
-const COMPARISONS: Record<string, (a: Version, b: Version) => boolean> = {
-  "": (a, b) => compare(a, b) === 0,
-  ">": (a, b) => compare(a, b) > 0,
+const COMPARISONS: Record<">=" | "<", (a: Version, b: Version) => boolean> = {
   ">=": (a, b) => compare(a, b) >= 0,
   "<": (a, b) => compare(a, b) < 0,
-  "<=": (a, b) => compare(a, b) <= 0,
-  "=": (a, b) => compare(a, b) === 0,
 }
 
 function parseRange(range: string): readonly ((version: Version) => boolean)[] {
@@ -50,10 +46,7 @@ function parseRange(range: string): readonly ((version: Version) => boolean)[] {
         )
       }
       const target: Version = [Number(match[2]), Number(match[3]), Number(match[4])]
-      const compareToTarget = COMPARISONS[match[1] ?? ""]
-      if (compareToTarget === undefined) {
-        throw new Error(`opencode-deepseek-peak-plugin: unsupported operator "${match[1]}" in ${SUPPORTED_OPENCODE_RANGE}.`)
-      }
+      const compareToTarget = COMPARISONS[match[1] as ">=" | "<"]
       return (version: Version) => compareToTarget(version, target)
     })
 }
@@ -74,8 +67,11 @@ export function assertSupportedHost(version: string): void {
   }
 
   const current: Version = [Number(match[1]), Number(match[2]), Number(match[3])]
-  const supported = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current))
-  if (!supported) {
+  const withinRange = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current))
+  // SemVer sorts a prerelease below its release, so a 2.0.0 prerelease is
+  // below the minimum even though its numeric triple matches.
+  const prereleaseOfMinimum = match[4] !== undefined && compare(current, [2, 0, 0]) === 0
+  if (!withinRange || prereleaseOfMinimum) {
     throw new Error(
       `opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ` +
         `${SUPPORTED_OPENCODE_RANGE}. Refusing to render a rate on an unverified host.`,

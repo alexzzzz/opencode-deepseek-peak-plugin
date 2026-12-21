@@ -222,8 +222,8 @@ function shouldFetchSchedule(input) {
 
 // src/version-guard.ts
 var SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
-var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-var COMPARATOR_PATTERN = /^(>=|<=|>|<|=)?(\d+)\.(\d+)\.(\d+)$/;
+var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+var COMPARATOR_PATTERN = /^(>=|<)(\d+)\.(\d+)\.(\d+)$/;
 function compare(a, b) {
   for (let index = 0; index < 3; index++) {
     if (a[index] !== b[index]) return a[index] - b[index];
@@ -231,12 +231,8 @@ function compare(a, b) {
   return 0;
 }
 var COMPARISONS = {
-  "": (a, b) => compare(a, b) === 0,
-  ">": (a, b) => compare(a, b) > 0,
   ">=": (a, b) => compare(a, b) >= 0,
-  "<": (a, b) => compare(a, b) < 0,
-  "<=": (a, b) => compare(a, b) <= 0,
-  "=": (a, b) => compare(a, b) === 0
+  "<": (a, b) => compare(a, b) < 0
 };
 function parseRange(range) {
   return range.split(/\s+/).filter((term) => term.length > 0).map((term) => {
@@ -247,10 +243,7 @@ function parseRange(range) {
       );
     }
     const target = [Number(match[2]), Number(match[3]), Number(match[4])];
-    const compareToTarget = COMPARISONS[match[1] ?? ""];
-    if (compareToTarget === void 0) {
-      throw new Error(`opencode-deepseek-peak-plugin: unsupported operator "${match[1]}" in ${SUPPORTED_OPENCODE_RANGE}.`);
-    }
+    const compareToTarget = COMPARISONS[match[1]];
     return (version) => compareToTarget(version, target);
   });
 }
@@ -262,8 +255,9 @@ function assertSupportedHost(version) {
     );
   }
   const current = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const supported = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current));
-  if (!supported) {
+  const withinRange = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current));
+  const prereleaseOfMinimum = match[4] !== void 0 && compare(current, [2, 0, 0]) === 0;
+  if (!withinRange || prereleaseOfMinimum) {
     throw new Error(
       `opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ${SUPPORTED_OPENCODE_RANGE}. Refusing to render a rate on an unverified host.`
     );
