@@ -26,6 +26,6 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 **Build.** `dist/` is committed because `opencode plugin add github:...` installs straight from the repository, so a `src/` change and a `bun run build` belong in the same commit. The build then loads the bundle it just wrote, so an entry the host cannot evaluate fails the build instead of failing at startup. See [CONTRIBUTING.md](./CONTRIBUTING.md) for what the bundle keeps external.
 
-**Publish.** `bun run publish:registry` publishes to the private registry `https://npm.bunny-kingsnake.ts.net/`; see [CONTRIBUTING.md](./CONTRIBUTING.md#publishing).
+**Publish.** Run `bun run publish:registry` to publish to the private registry `https://npm.bunny-kingsnake.ts.net/`. `scripts/publish-registry.mjs` bumps the patch version when the current one is already published, runs `npm run check`, packs the tarball and uploads it over SSH to the registry host.
 
 **Verify.** Commands are `package.json` scripts: `bun test`, `bun run test:live`, `bun run build`, `bunx tsc --noEmit`. After changing `src/tui.tsx`, run the live check in [docs/live-check.md](./docs/live-check.md) by hand; it cannot be automated without a live opencode.

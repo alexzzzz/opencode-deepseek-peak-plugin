@@ -17,13 +17,6 @@ from the repository, so the entry point has to exist without a build step.
 external, because the host supplies those and a second copy would break the
 renderer.
 
-## Publishing
-
-The package lives in the private registry `https://npm.bunny-kingsnake.ts.net/`. Run
-`bun run publish:registry` to publish it: `scripts/publish-registry.mjs` bumps the patch
-version when the current one is already published, runs `npm run check`, packs the
-tarball and uploads it over SSH to the registry host.
-
 The build ends by importing its own output. A bundle compiled against the DOM
 renderer imports `solid-js/web`, which the host resolves to the SSR stub, and the
 stub throws while the module evaluates, so the build would otherwise succeed and
