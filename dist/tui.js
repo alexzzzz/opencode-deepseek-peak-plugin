@@ -57,9 +57,9 @@ function evaluateSchedule(input) {
       tone: "peak"
     };
   }
-  const next = nextWindow(schedule, nowMs, weekday, dayStartMs);
-  if (next === null) return unknown;
-  const msUntilChange = next.startMs - nowMs;
+  const nextMs = nextWindow(schedule, nowMs, weekday, dayStartMs);
+  if (nextMs === null) return unknown;
+  const msUntilChange = nextMs - nowMs;
   const suffix = ` (${formatDuration(msUntilChange)})`;
   return {
     line: `DeepSeek: off-peak${suffix}`,
@@ -182,7 +182,7 @@ function nextWindow(schedule, nowMs, weekday, dayStartMs) {
     const thatDay = dayStartMs + offset * DAY_MS;
     for (const window of schedule.windows) {
       const startMs = thatDay + window.startMin * MINUTE_MS;
-      if (startMs > nowMs) return { window, startMs };
+      if (startMs > nowMs) return startMs;
     }
   }
   return null;
