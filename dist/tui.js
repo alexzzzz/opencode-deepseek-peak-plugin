@@ -220,6 +220,34 @@ function shouldFetchSchedule(input) {
   return true;
 }
 
+// src/refresh-schedule.ts
+function scheduleView(input) {
+  return evaluateSchedule({
+    body: input.body,
+    now: new Date(input.nowMs),
+    cacheAgeMs: cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs)
+  });
+}
+async function refreshSchedule(input) {
+  const response = await input.fetch(SCHEDULE_URL, { signal: input.signal });
+  if (!response.ok) {
+    throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`);
+  }
+  const body = await response.text();
+  if (input.signal.aborted) {
+    throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.");
+  }
+  if (renderSidebarLine({ body, now: new Date(input.nowMs()), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
+    throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.");
+  }
+  const fetchedAtMs = input.nowMs();
+  await input.updateCache((draft) => {
+    draft.body = body;
+    draft.fetchedAtMs = fetchedAtMs;
+  });
+  input.setDisplayedNowMs(Math.max(fetchedAtMs, input.nowMs()));
+}
+
 // src/version-guard.ts
 var SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
 var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -271,23 +299,6 @@ var STATUS_SLOT = "prompt.footer.status";
 var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2";
 var TICK_INTERVAL_MS = 3e4;
 var NO_ENTRY = { body: null, fetchedAtMs: 0 };
-async function refreshSchedule(updateCache, signal) {
-  const response = await fetch(SCHEDULE_URL, { signal });
-  if (!response.ok) {
-    throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`);
-  }
-  const body = await response.text();
-  if (signal.aborted) {
-    throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.");
-  }
-  if (renderSidebarLine({ body, now: /* @__PURE__ */ new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
-    throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.");
-  }
-  await updateCache((draft) => {
-    draft.body = body;
-    draft.fetchedAtMs = Date.now();
-  });
-}
 var PEAK_COLOUR = "#f76ecb";
 function toneColour(context, tone) {
   const feedback = context.theme.text.feedback;
@@ -329,10 +340,10 @@ var mod = {
     const [now, setNow] = createSignal(/* @__PURE__ */ new Date());
     const view = createMemo(() => {
       const moment = now();
-      return evaluateSchedule({
+      return scheduleView({
         body: cache.body,
-        now: moment,
-        cacheAgeMs: cacheAgeMs(cache.body, cache.fetchedAtMs, moment.getTime())
+        fetchedAtMs: cache.fetchedAtMs,
+        nowMs: moment.getTime()
       });
     });
     let inFlight = false;
@@ -353,9 +364,14 @@ var mod = {
       const request = new AbortController();
       const abortRequest = () => request.abort();
       lifetime.signal.addEventListener("abort", abortRequest, { once: true });
-      if (lifetime.signal.aborted) request.abort();
       const timeout = setTimeout(() => request.abort(), FETCH_TIMEOUT_MS);
-      void refreshSchedule(updateCache, request.signal).then(() => {
+      void refreshSchedule({
+        fetch,
+        updateCache,
+        nowMs: () => Date.now(),
+        signal: request.signal,
+        setDisplayedNowMs: (nowMs2) => setNow(new Date(nowMs2))
+      }).then(() => {
         lastFailedAtMs = null;
       }).catch(() => {
         lastFailedAtMs = Date.now();

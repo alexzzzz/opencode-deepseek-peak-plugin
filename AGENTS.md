@@ -16,7 +16,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Codebase
 
-**Seam.** `src/peak-line.ts` holds the tested line seam: `renderSidebarLine({ body, now, cacheAgeMs })` returns the line a reader sees. `evaluateSchedule` is that same evaluation plus the prefix, state word, duration and tone the wiring colours. `now` is a parameter, never an internal clock read. A line behaviour change lands as a case in `tests/peak-line.test.ts` that fails before and passes after. `src/refresh-policy.ts` holds the pure refresh decision, and `src/version-guard.ts` holds the pure host check; each has its own table-driven test suite.
+**Seam.** `src/peak-line.ts` holds the tested line seam: `renderSidebarLine({ body, now, cacheAgeMs })` returns the line a reader sees. `evaluateSchedule` is that same evaluation plus the prefix, state word, duration and tone the wiring colours. `now` is a parameter, never an internal clock read. A line behaviour change lands as a case in `tests/peak-line.test.ts` that fails before and passes after. `src/refresh-policy.ts` holds the pure refresh decision, and `src/version-guard.ts` holds the pure host check; each has its own table-driven test suite. `src/refresh-schedule.ts` holds the refresh write gate, the shared schedule view and the immediate repaint after a successful write, with injected fetch, cache update, clock and displayed-moment inputs, so its suite runs offline.
 
 **Slots.** `SIDEBAR_SLOT` and `STATUS_SLOT` in `src/tui.tsx` are the only slot names in the codebase. `SIDEBAR_SLOT` carries the line; `STATUS_SLOT` carries the fallback dot for terminals where the sidebar does not mount. Relocating either is a one-token change to that constant.
 

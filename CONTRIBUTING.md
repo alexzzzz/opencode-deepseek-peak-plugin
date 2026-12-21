@@ -35,6 +35,9 @@ order. Keep it that way when you change line behaviour: add a case to
 The refresh policy (`src/refresh-policy.ts`), version guard
 (`src/version-guard.ts`) and publish version selection
 (`scripts/publish-version.mjs`) have their own pure table-driven tests.
+`src/refresh-schedule.ts` holds the refresh write gate and the immediate
+repaint after a successful write; its tests inject fetch, cache update, clock
+and displayed-moment inputs, so they need no network or host.
 
 `evaluateSchedule()` is the same evaluation, returning the line plus the pieces
 the wiring needs — the prefix, the state word, the duration, and the tone that
