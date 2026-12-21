@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 
 import { SCHEDULE_URL } from "../src/peak-line"
 import {
+  effectiveDisplayedNowMs,
   refreshSchedule,
   scheduleView,
   type ScheduleCache,
@@ -157,5 +158,57 @@ test("a successful refresh advances the displayed moment so the shared view leav
   const after = scheduleView({ body: cache.body, fetchedAtMs: cache.fetchedAtMs, nowMs: displayedNowMs })
   expect(after.line).toBe("DeepSeek: peak (1h 44m)")
   expect(after.state).toBe("peak")
+  expect(after.tone).toBe("peak")
+})
+
+test("a genuinely future-dated cache is capped at the wall clock below its fetch timestamp and still renders unknown", () => {
+  const fetchedAtMs = PEAK_MOMENT_MS
+  const wallNowMs = fetchedAtMs - 10_000
+  const tickedNowMs = wallNowMs - 30_000
+
+  const effectiveNowMs = effectiveDisplayedNowMs({ tickedNowMs, fetchedAtMs, wallNowMs })
+  expect(effectiveNowMs).toBe(wallNowMs)
+
+  const view = scheduleView({ body: MODELS, fetchedAtMs, nowMs: effectiveNowMs })
+  expect(view.line).toBe("DeepSeek: unknown")
+  expect(view.state).toBe("unknown")
+  expect(view.suffix).toBe("")
+  expect(view.tone).toBe("unknown")
+})
+
+test("a normal ticked moment after the fetch timestamp stays unchanged and keeps the off-peak countdown and calm tone", () => {
+  const tickedNowMs = Date.parse("2026-10-12T10:00:00Z")
+  const fetchedAtMs = tickedNowMs - 20_000
+  const wallNowMs = tickedNowMs + 5_000
+
+  const effectiveNowMs = effectiveDisplayedNowMs({ tickedNowMs, fetchedAtMs, wallNowMs })
+  expect(effectiveNowMs).toBe(tickedNowMs)
+
+  const view = scheduleView({ body: MODELS, fetchedAtMs, nowMs: effectiveNowMs })
+  expect(view.line).toBe("DeepSeek: off-peak (15h 00m)")
+  expect(view.state).toBe("off-peak")
+  expect(view.suffix).toBe(" (15h 00m)")
+  expect(view.tone).toBe("calm")
+})
+
+test("another instance's stale tick catches up to a fresh fetch and renders the peak line with countdown and tone", () => {
+  const fetchedAtMs = PEAK_MOMENT_MS
+  const tickedNowMs = fetchedAtMs - 20_000
+  const wallNowMs = fetchedAtMs
+
+  const before = scheduleView({
+    body: MODELS,
+    fetchedAtMs,
+    nowMs: tickedNowMs,
+  })
+  expect(before.line).toBe("DeepSeek: unknown")
+
+  const effectiveNowMs = effectiveDisplayedNowMs({ tickedNowMs, fetchedAtMs, wallNowMs })
+  expect(effectiveNowMs).toBe(fetchedAtMs)
+
+  const after = scheduleView({ body: MODELS, fetchedAtMs, nowMs: effectiveNowMs })
+  expect(after.line).toBe("DeepSeek: peak (1h 44m)")
+  expect(after.state).toBe("peak")
+  expect(after.suffix).toBe(" (1h 44m)")
   expect(after.tone).toBe("peak")
 })

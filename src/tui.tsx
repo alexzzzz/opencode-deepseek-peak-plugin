@@ -15,7 +15,12 @@ import {
   type ScheduleView,
 } from "./peak-line.js"
 import { FETCH_TIMEOUT_MS, shouldFetchSchedule } from "./refresh-policy.js"
-import { refreshSchedule, scheduleView, type ScheduleCache } from "./refresh-schedule.js"
+import {
+  effectiveDisplayedNowMs,
+  refreshSchedule,
+  scheduleView,
+  type ScheduleCache,
+} from "./refresh-schedule.js"
 import { assertSupportedHost, SUPPORTED_OPENCODE_RANGE } from "./version-guard.js"
 
 export { SCHEDULE_URL, SUPPORTED_OPENCODE_RANGE }
@@ -127,7 +132,11 @@ const mod: Plugin.Definition = {
       return scheduleView({
         body: cache.body,
         fetchedAtMs: cache.fetchedAtMs,
-        nowMs: moment.getTime(),
+        nowMs: effectiveDisplayedNowMs({
+          tickedNowMs: moment.getTime(),
+          fetchedAtMs: cache.fetchedAtMs,
+          wallNowMs: Date.now(),
+        }),
       })
     })
 
