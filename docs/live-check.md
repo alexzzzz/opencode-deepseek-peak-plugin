@@ -1,7 +1,7 @@
 # Live-session verification
 
 These steps need a real `opencode` TUI, so they cannot run in the test suite.
-Steps 1–5 were not run by an agent; run them by hand.
+Steps 1–6 were not run by an agent; run them by hand.
 
 ## 1. Install the working copy locally
 
