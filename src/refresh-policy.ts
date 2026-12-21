@@ -6,7 +6,7 @@
  * flight, and when the last failed attempt happened. It never reads the host
  * clock and never touches the network.
  */
-import { MAX_CACHE_AGE_MS } from "./peak-line.js"
+import { evaluateSchedule, MAX_CACHE_AGE_MS } from "./peak-line.js"
 
 /** Failed fetches wait this long before another attempt is due. */
 export const RETRY_COOLDOWN_MS = 5 * 60 * 1000
@@ -43,15 +43,22 @@ export interface RefreshPolicyInput {
 /**
  * Whether a catalogue fetch is due now.
  *
- * A fresh cache is never refetched. A missing, expired, future-dated, or
- * failed cache is due unless a request is already in flight or the last failed
- * attempt is still inside the retry cooldown.
+ * A fresh cache suppresses the fetch only when its body evaluates to a real
+ * schedule at the supplied moment. Missing, expired, future-dated, failed, or
+ * unparseable caches are due unless a request is already in flight or the last
+ * failed attempt is still inside the retry cooldown.
  */
 export function shouldFetchSchedule(input: RefreshPolicyInput): boolean {
   if (input.inFlight) return false
 
   const ageMs = cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs)
-  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS) return false
+  if (
+    ageMs !== null &&
+    ageMs <= MAX_CACHE_AGE_MS &&
+    evaluateSchedule({ body: input.body, now: new Date(input.nowMs), cacheAgeMs: ageMs }).state !== "unknown"
+  ) {
+    return false
+  }
 
   if (input.lastFailedAtMs !== null && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
     return false
