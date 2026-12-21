@@ -1,18 +1,15 @@
 import { expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 
 import { SCHEDULE_URL } from "../src/peak-line"
 import {
   effectiveDisplayedNowMs,
   refreshSchedule,
   scheduleView,
+  type EffectiveDisplayedMomentInput,
   type ScheduleCache,
   type ScheduleRefreshInput,
 } from "../src/refresh-schedule"
-
-/** Public Go model catalog fixture carrying DeepSeek's price multipliers. */
-const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
+import { MODELS, inheritedWeekdayBody } from "./fixtures/catalog"
 
 /** Monday 12 October 2026, 02:16 UTC: inside DeepSeek's first peak window. */
 const PEAK_MOMENT_MS = Date.parse("2026-10-12T02:16:00Z")
@@ -25,10 +22,13 @@ function catalogResponse(status: number, body: string) {
   }
 }
 
-function inheritedWeekdayBody(weekday: string): string {
-  const body = JSON.parse(MODELS)
-  body.data[0].cost.text.multipliers[0].when.utc_days.in = [weekday]
-  return JSON.stringify(body)
+/** Evaluate the shared view at the effective displayed moment for the given inputs. */
+function viewAtEffectiveMoment(input: EffectiveDisplayedMomentInput) {
+  const effectiveNowMs = effectiveDisplayedNowMs(input)
+  return {
+    effectiveNowMs,
+    view: scheduleView({ body: MODELS, fetchedAtMs: input.fetchedAtMs, nowMs: effectiveNowMs }),
+  }
 }
 
 function failingRefresh(
@@ -166,10 +166,8 @@ test("a genuinely future-dated cache is capped at the wall clock below its fetch
   const wallNowMs = fetchedAtMs - 10_000
   const tickedNowMs = wallNowMs - 30_000
 
-  const effectiveNowMs = effectiveDisplayedNowMs({ tickedNowMs, fetchedAtMs, wallNowMs })
+  const { effectiveNowMs, view } = viewAtEffectiveMoment({ tickedNowMs, fetchedAtMs, wallNowMs })
   expect(effectiveNowMs).toBe(wallNowMs)
-
-  const view = scheduleView({ body: MODELS, fetchedAtMs, nowMs: effectiveNowMs })
   expect(view.line).toBe("DeepSeek: unknown")
   expect(view.state).toBe("unknown")
   expect(view.suffix).toBe("")
@@ -181,10 +179,8 @@ test("a normal ticked moment after the fetch timestamp stays unchanged and keeps
   const fetchedAtMs = tickedNowMs - 20_000
   const wallNowMs = tickedNowMs + 5_000
 
-  const effectiveNowMs = effectiveDisplayedNowMs({ tickedNowMs, fetchedAtMs, wallNowMs })
+  const { effectiveNowMs, view } = viewAtEffectiveMoment({ tickedNowMs, fetchedAtMs, wallNowMs })
   expect(effectiveNowMs).toBe(tickedNowMs)
-
-  const view = scheduleView({ body: MODELS, fetchedAtMs, nowMs: effectiveNowMs })
   expect(view.line).toBe("DeepSeek: off-peak (15h 00m)")
   expect(view.state).toBe("off-peak")
   expect(view.suffix).toBe(" (15h 00m)")
@@ -203,12 +199,10 @@ test("another instance's stale tick catches up to a fresh fetch and renders the 
   })
   expect(before.line).toBe("DeepSeek: unknown")
 
-  const effectiveNowMs = effectiveDisplayedNowMs({ tickedNowMs, fetchedAtMs, wallNowMs })
+  const { effectiveNowMs, view } = viewAtEffectiveMoment({ tickedNowMs, fetchedAtMs, wallNowMs })
   expect(effectiveNowMs).toBe(fetchedAtMs)
-
-  const after = scheduleView({ body: MODELS, fetchedAtMs, nowMs: effectiveNowMs })
-  expect(after.line).toBe("DeepSeek: peak (1h 44m)")
-  expect(after.state).toBe("peak")
-  expect(after.suffix).toBe(" (1h 44m)")
-  expect(after.tone).toBe("peak")
+  expect(view.line).toBe("DeepSeek: peak (1h 44m)")
+  expect(view.state).toBe("peak")
+  expect(view.suffix).toBe(" (1h 44m)")
+  expect(view.tone).toBe("peak")
 })
