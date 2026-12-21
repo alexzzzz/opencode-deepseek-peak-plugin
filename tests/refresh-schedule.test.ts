@@ -24,6 +24,12 @@ function catalogResponse(status: number, body: string) {
   }
 }
 
+function inheritedWeekdayBody(weekday: string): string {
+  const body = JSON.parse(MODELS)
+  body.data[0].cost.text.multipliers[0].when.utc_days.in = [weekday]
+  return JSON.stringify(body)
+}
+
 function failingRefresh(
   fetch: ScheduleRefreshInput["fetch"],
   signal: AbortSignal = new AbortController().signal,
@@ -91,6 +97,17 @@ test("a 2xx body without a parseable DeepSeek schedule throws and writes nothing
 
   for (const body of bodies) {
     const { refresh, expectUntouched } = failingRefresh(async () => catalogResponse(200, body))
+
+    await expect(refresh()).rejects.toThrow(
+      "opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.",
+    )
+    expectUntouched()
+  }
+})
+
+test("a 2xx body with an inherited weekday name throws and leaves cache and displayed moment untouched", async () => {
+  for (const weekday of ["constructor", "__proto__"]) {
+    const { refresh, expectUntouched } = failingRefresh(async () => catalogResponse(200, inheritedWeekdayBody(weekday)))
 
     await expect(refresh()).rejects.toThrow(
       "opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.",

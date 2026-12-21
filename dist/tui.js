@@ -121,7 +121,7 @@ function parseMultiplier(value) {
   for (const day of utcDays.in) {
     if (typeof day !== "string") return null;
     const name = day.toLowerCase();
-    const weekday = WEEKDAY_NUMBERS[name] ?? (WEEKDAY_NAMES.includes(name) ? WEEKDAY_NAMES.indexOf(name) : void 0);
+    const weekday = Object.hasOwn(WEEKDAY_NUMBERS, name) ? WEEKDAY_NUMBERS[name] : WEEKDAY_NAMES.includes(name) ? WEEKDAY_NAMES.indexOf(name) : void 0;
     if (weekday === void 0) return null;
     days.add(weekday);
   }
