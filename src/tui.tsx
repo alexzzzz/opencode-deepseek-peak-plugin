@@ -10,7 +10,6 @@ import { Show, onCleanup, onMount, createEffect, createMemo, createSignal } from
 import type { Plugin } from "@opencode/plugin/tui"
 
 import {
-  SCHEDULE_URL,
   type LineTone,
   type ScheduleView,
 } from "./peak-line.js"
@@ -21,24 +20,22 @@ import {
   scheduleView,
   type ScheduleCache,
 } from "./refresh-schedule.js"
-import { assertSupportedHost, SUPPORTED_OPENCODE_RANGE } from "./version-guard.js"
-
-export { SCHEDULE_URL, SUPPORTED_OPENCODE_RANGE }
+import { assertSupportedHost } from "./version-guard.js"
 
 /**
  * The only place a render slot is named. Moving the line to another slot is a
  * change to this token alone.
  */
-export const SIDEBAR_SLOT = "sidebar.content"
+const SIDEBAR_SLOT = "sidebar.content"
 
 /** Fallback slot used when the sidebar slot does not mount (narrow terminals). */
-export const STATUS_SLOT = "prompt.footer.status"
+const STATUS_SLOT = "prompt.footer.status"
 
 /** Durable storage key holding the last verified catalog body. */
-export const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2"
+const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2"
 
 /** How often the line is re-evaluated. */
-export const TICK_INTERVAL_MS = 30_000
+const TICK_INTERVAL_MS = 30_000
 
 /**
  * The durable cache entry is spelled `body: null` with `fetchedAtMs: 0` when
