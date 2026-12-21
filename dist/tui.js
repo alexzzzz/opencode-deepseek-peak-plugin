@@ -211,7 +211,9 @@ function cacheAgeMs(body, fetchedAtMs, nowMs) {
 function shouldFetchSchedule(input) {
   if (input.inFlight) return false;
   const ageMs = cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs);
-  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS) return false;
+  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS && evaluateSchedule({ body: input.body, now: new Date(input.nowMs), cacheAgeMs: ageMs }).state !== "unknown") {
+    return false;
+  }
   if (input.lastFailedAtMs !== null && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
     return false;
   }

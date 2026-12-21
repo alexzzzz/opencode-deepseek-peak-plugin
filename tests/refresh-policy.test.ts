@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 
 import { MAX_CACHE_AGE_MS } from "../src/peak-line"
 import { RETRY_COOLDOWN_MS, cacheAgeMs, shouldFetchSchedule, type RefreshPolicyInput } from "../src/refresh-policy"
 
+const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
+const UNPARSEABLE_BODY = '{"data":[]}'
+
 const NOW = Date.parse("2026-10-12T12:00:00Z")
-const BODY = '{"data":[]}'
+const BODY = MODELS
 
 function input(overrides: Partial<RefreshPolicyInput> = {}): RefreshPolicyInput {
   return {
@@ -22,6 +27,13 @@ describe("refresh policy", () => {
     ["an absent cache is due", input({ body: null, fetchedAtMs: 0 }), true],
     ["a body without a fetch timestamp is due", input({ fetchedAtMs: 0 }), true],
     ["a fresh cache is not due", input(), false],
+    ["a fresh cache with an unparseable body is due", input({ body: UNPARSEABLE_BODY }), true],
+    ["a fresh cache with a malformed body is due", input({ body: "not json" }), true],
+    [
+      "a fresh unparseable cache inside the retry cooldown suppresses retry",
+      input({ body: UNPARSEABLE_BODY, lastFailedAtMs: NOW - (RETRY_COOLDOWN_MS - 1) }),
+      false,
+    ],
     ["a cache exactly one day old is still fresh", input({ fetchedAtMs: NOW - MAX_CACHE_AGE_MS }), false],
     ["a cache older than one day is due", input({ fetchedAtMs: NOW - MAX_CACHE_AGE_MS - 1 }), true],
     ["a timestamp in the future is due", input({ fetchedAtMs: NOW + 60_000 }), true],
