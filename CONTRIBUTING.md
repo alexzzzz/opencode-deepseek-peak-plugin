@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking a look. Two commands cover everything.
+Thanks for taking a look. These commands cover everything.
 
 ```sh
 bun install        # install dependencies

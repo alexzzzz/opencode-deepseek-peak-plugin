@@ -22,7 +22,6 @@ Installing by package name from the registry:
 
 ```sh
 opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin
-opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin@0.1.0
 ```
 
 This is a TUI plugin. When you install it through the package manager, the CLI loads it automatically; you do not hand-edit `~/.config/opencode/plugins/`.
@@ -65,9 +64,10 @@ no pink token. Every other colour comes from the theme, so it follows the
 reader's palette.
 
 The figure in brackets and the colour read the same quantity: the time left in
-the run that is in effect now. So `DeepSeek: off-peak (12h 00m)` is green, and
-`DeepSeek: off-peak (11m)` is yellow, because both are 12 hours and 11 minutes
-away from a rate change.
+the run that is in effect now. So `DeepSeek: off-peak (12h 00m)` is green
+because more than 15 minutes of the current off-peak run remain, and
+`DeepSeek: off-peak (11m)` is yellow because only 11 minutes of the current
+off-peak run remain.
 
 ## Where it appears
 
