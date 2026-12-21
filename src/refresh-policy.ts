@@ -6,7 +6,7 @@
  * flight, and when the last failed attempt happened. It never reads the host
  * clock and never touches the network.
  */
-import { evaluateSchedule, MAX_CACHE_AGE_MS } from "./peak-line.js"
+import { hasParseableSchedule, MAX_CACHE_AGE_MS } from "./peak-line.js"
 
 /** Failed fetches wait this long before another attempt is due. */
 export const RETRY_COOLDOWN_MS = 5 * 60 * 1000
@@ -52,11 +52,7 @@ export function shouldFetchSchedule(input: RefreshPolicyInput): boolean {
   if (input.inFlight) return false
 
   const ageMs = cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs)
-  if (
-    ageMs !== null &&
-    ageMs <= MAX_CACHE_AGE_MS &&
-    evaluateSchedule({ body: input.body, now: new Date(input.nowMs), cacheAgeMs: ageMs }).state !== "unknown"
-  ) {
+  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS && hasParseableSchedule(input.body)) {
     return false
   }
 

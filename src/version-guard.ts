@@ -3,6 +3,14 @@
  * can be tested against the host clock and the host API surface.
  */
 
+type Version = readonly [major: number, minor: number, patch: number]
+
+/** The lowest supported opencode version, inclusive. */
+const MIN_SUPPORTED_OPENCODE_VERSION: Version = [2, 0, 0]
+
+/** The first opencode version outside the supported range, exclusive. */
+const EXCLUSIVE_UPPER_OPENCODE_VERSION: Version = [3, 0, 0]
+
 /**
  * The opencode versions this plugin supports.
  *
@@ -12,9 +20,8 @@
  * line. The upper bound is what lets the guard fail at all; without it the
  * guard could never report an incompatible host.
  */
-export const SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0"
-
-type Version = readonly [major: number, minor: number, patch: number]
+export const SUPPORTED_OPENCODE_RANGE =
+  `>=${MIN_SUPPORTED_OPENCODE_VERSION.join(".")} <${EXCLUSIVE_UPPER_OPENCODE_VERSION.join(".")}`
 
 /** `2.0.28`, tolerating a prerelease and/or build suffix, nothing else. */
 const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
@@ -70,7 +77,7 @@ export function assertSupportedHost(version: string): void {
   const withinRange = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current))
   // SemVer sorts a prerelease below its release, so a 2.0.0 prerelease is
   // below the minimum even though its numeric triple matches.
-  const prereleaseOfMinimum = match[4] !== undefined && compare(current, [2, 0, 0]) === 0
+  const prereleaseOfMinimum = match[4] !== undefined && compare(current, MIN_SUPPORTED_OPENCODE_VERSION) === 0
   if (!withinRange || prereleaseOfMinimum) {
     throw new Error(
       `opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ` +

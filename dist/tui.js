@@ -27,9 +27,6 @@ var WEEKDAY_NUMBERS = {
   fri: 5,
   sat: 6
 };
-function renderSidebarLine(input) {
-  return evaluateSchedule(input).line;
-}
 function evaluateSchedule(input) {
   const unknown = {
     line: UNKNOWN_LINE,
@@ -68,6 +65,9 @@ function evaluateSchedule(input) {
     suffix,
     tone: toneForRunOut(msUntilChange / MINUTE_MS)
   };
+}
+function hasParseableSchedule(body) {
+  return body !== null && parseSchedule(body) !== null;
 }
 function parseSchedule(body) {
   try {
@@ -211,7 +211,7 @@ function cacheAgeMs(body, fetchedAtMs, nowMs) {
 function shouldFetchSchedule(input) {
   if (input.inFlight) return false;
   const ageMs = cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs);
-  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS && evaluateSchedule({ body: input.body, now: new Date(input.nowMs), cacheAgeMs: ageMs }).state !== "unknown") {
+  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS && hasParseableSchedule(input.body)) {
     return false;
   }
   if (input.lastFailedAtMs !== null && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
@@ -237,7 +237,7 @@ async function refreshSchedule(input) {
   if (input.signal.aborted) {
     throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.");
   }
-  if (renderSidebarLine({ body, now: new Date(input.nowMs()), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
+  if (!hasParseableSchedule(body)) {
     throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.");
   }
   const fetchedAtMs = input.nowMs();
@@ -249,7 +249,9 @@ async function refreshSchedule(input) {
 }
 
 // src/version-guard.ts
-var SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
+var MIN_SUPPORTED_OPENCODE_VERSION = [2, 0, 0];
+var EXCLUSIVE_UPPER_OPENCODE_VERSION = [3, 0, 0];
+var SUPPORTED_OPENCODE_RANGE = `>=${MIN_SUPPORTED_OPENCODE_VERSION.join(".")} <${EXCLUSIVE_UPPER_OPENCODE_VERSION.join(".")}`;
 var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 var COMPARATOR_PATTERN = /^(>=|<)(\d+)\.(\d+)\.(\d+)$/;
 function compare(a, b) {
@@ -284,7 +286,7 @@ function assertSupportedHost(version) {
   }
   const current = [Number(match[1]), Number(match[2]), Number(match[3])];
   const withinRange = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current));
-  const prereleaseOfMinimum = match[4] !== void 0 && compare(current, [2, 0, 0]) === 0;
+  const prereleaseOfMinimum = match[4] !== void 0 && compare(current, MIN_SUPPORTED_OPENCODE_VERSION) === 0;
   if (!withinRange || prereleaseOfMinimum) {
     throw new Error(
       `opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ${SUPPORTED_OPENCODE_RANGE}. Refusing to render a rate on an unverified host.`
