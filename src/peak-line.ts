@@ -215,7 +215,11 @@ function parseMultiplier(value: unknown): Schedule | null {
   for (const day of utcDays.in) {
     if (typeof day !== "string") return null
     const name = day.toLowerCase()
-    const weekday = WEEKDAY_NUMBERS[name] ?? (WEEKDAY_NAMES.includes(name) ? WEEKDAY_NAMES.indexOf(name) : undefined)
+    const weekday = Object.hasOwn(WEEKDAY_NUMBERS, name)
+      ? WEEKDAY_NUMBERS[name]
+      : WEEKDAY_NAMES.includes(name)
+        ? WEEKDAY_NAMES.indexOf(name)
+        : undefined
     if (weekday === undefined) return null
     days.add(weekday)
   }

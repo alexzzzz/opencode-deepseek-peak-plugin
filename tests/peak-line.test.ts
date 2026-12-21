@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-import { evaluateSchedule, renderSidebarLine } from "../src/peak-line"
+import { evaluateSchedule, hasParseableSchedule, renderSidebarLine } from "../src/peak-line"
 
 /** Public Go model catalog carrying DeepSeek's structured price multipliers. */
 const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
@@ -200,6 +200,25 @@ describe("model catalog parse", () => {
     const invalid = structuredClone(multiplier)
     invalid.when.any[0].all[0].utc_hours.gte = "24:00"
     expect(lineAt(INSIDE_PEAK, catalogWith(invalid))).toBe("DeepSeek: unknown")
+  })
+
+  test("a weekday list naming an inherited object property renders unknown and is not parseable", () => {
+    for (const name of ["constructor", "__proto__"]) {
+      const inherited = structuredClone(multiplier)
+      inherited.when.utc_days.in = [name]
+      const body = catalogWith(inherited)
+      expect(lineAt(INSIDE_PEAK, body)).toBe("DeepSeek: unknown")
+      expect(hasParseableSchedule(body)).toBe(false)
+    }
+  })
+
+  test("full weekday names parse to the same schedule as their abbreviations", () => {
+    const full = structuredClone(multiplier)
+    full.when.utc_days.in = ["monday", "tuesday", "wednesday", "thursday", "friday"]
+    const fullBody = catalogWith(full)
+    expect(hasParseableSchedule(fullBody)).toBe(true)
+    expect(lineAt(INSIDE_PEAK, fullBody)).toBe("DeepSeek: peak (1h 44m)")
+    expect(lineAt("2026-10-17T12:00:00Z", fullBody)).toBe("DeepSeek: off-peak (37h 00m)")
   })
 
   test("window order in the catalog does not change the answer", () => {
