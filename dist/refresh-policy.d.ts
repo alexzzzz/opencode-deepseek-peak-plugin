@@ -26,8 +26,9 @@ export interface RefreshPolicyInput {
 /**
  * Whether a catalogue fetch is due now.
  *
- * A fresh cache is never refetched. A missing, expired, future-dated, or
- * failed cache is due unless a request is already in flight or the last failed
- * attempt is still inside the retry cooldown.
+ * A fresh cache suppresses the fetch only when its body evaluates to a real
+ * schedule at the supplied moment. Missing, expired, future-dated, failed, or
+ * unparseable caches are due unless a request is already in flight or the last
+ * failed attempt is still inside the retry cooldown.
  */
 export declare function shouldFetchSchedule(input: RefreshPolicyInput): boolean;
