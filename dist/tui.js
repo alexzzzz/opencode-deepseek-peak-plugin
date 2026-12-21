@@ -9,8 +9,6 @@ var SCHEDULE_URL = "https://opencode.ai/inference/go/v1/models";
 var MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1e3;
 var MINUTE_MS = 6e4;
 var DAY_MS = 24 * 60 * MINUTE_MS;
-var MINUTES_PER_DAY = 24 * 60;
-var PEAK_HOURS_SENTENCE = /peak hours are (\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+and\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+UTC,\s*([A-Za-z]+)\s+(?:through|to|-)\s*([A-Za-z]+)/i;
 var WEEKDAY_NAMES = [
   "sunday",
   "monday",
@@ -41,7 +39,7 @@ function evaluateSchedule(input) {
     tone: "unknown"
   };
   if (input.body === null) return unknown;
-  if (input.cacheAgeMs === null || input.cacheAgeMs > MAX_CACHE_AGE_MS) return unknown;
+  if (input.cacheAgeMs === null || input.cacheAgeMs < 0 || input.cacheAgeMs > MAX_CACHE_AGE_MS) return unknown;
   const schedule = parseSchedule(input.body);
   if (schedule === null) return unknown;
   const nowMs = input.now.getTime();
@@ -75,7 +73,7 @@ function parseSchedule(body) {
   try {
     return parseCatalogSchedule(JSON.parse(body));
   } catch {
-    return parsePageSchedule(body);
+    return null;
   }
 }
 function isRecord(value) {
@@ -165,34 +163,6 @@ function parseUtcMinutes(value) {
   if (hours > 23 || minutes > 59) return null;
   return hours * 60 + minutes;
 }
-function parsePageSchedule(html) {
-  const text = html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ");
-  const match = PEAK_HOURS_SENTENCE.exec(text);
-  if (match === null) return null;
-  const numbers = match.slice(1, 9).map(Number);
-  const from = WEEKDAY_NAMES.indexOf(match[9].toLowerCase());
-  const to = WEEKDAY_NAMES.indexOf(match[10].toLowerCase());
-  if (from < 0 || to < 0) return null;
-  const windows = [
-    { startMin: numbers[0] * 60 + numbers[1], endMin: numbers[2] * 60 + numbers[3] },
-    { startMin: numbers[4] * 60 + numbers[5], endMin: numbers[6] * 60 + numbers[7] }
-  ];
-  if (windows.some((w) => w.startMin < 0 || w.endMin > MINUTES_PER_DAY || w.startMin >= w.endMin)) {
-    return null;
-  }
-  return { windows, days: weekdayRange(from, to) };
-}
-function weekdayRange(from, to) {
-  if (from === to) return /* @__PURE__ */ new Set([from]);
-  const days = /* @__PURE__ */ new Set();
-  let day = from;
-  do {
-    days.add(day);
-    day = (day + 1) % 7;
-  } while (day !== to);
-  days.add(to);
-  return days;
-}
 function startOfUtcDay(now) {
   const elapsed = now.getUTCHours() * 60 * MINUTE_MS + now.getUTCMinutes() * MINUTE_MS + now.getUTCSeconds() * 1e3 + now.getUTCMilliseconds();
   return now.getTime() - elapsed;
@@ -227,19 +197,30 @@ var URGENT_MINUTES = 5;
 var WARNING_MINUTES = 15;
 function toneForRunOut(minutesLeft) {
   if (minutesLeft < URGENT_MINUTES) return "urgent";
-  if (minutesLeft < WARNING_MINUTES) return "warning";
+  if (minutesLeft <= WARNING_MINUTES) return "warning";
   return "calm";
 }
 
-// src/tui.tsx
-import { jsx, jsxs } from "@opentui/solid/jsx-runtime";
-var SIDEBAR_SLOT = "sidebar.content";
-var STATUS_SLOT = "prompt.footer.status";
+// src/refresh-policy.ts
+var RETRY_COOLDOWN_MS = 5 * 60 * 1e3;
+var FETCH_TIMEOUT_MS = 15 * 1e3;
+function cacheAgeMs(body, fetchedAtMs, nowMs) {
+  if (body === null || fetchedAtMs <= 0 || nowMs < fetchedAtMs) return null;
+  return nowMs - fetchedAtMs;
+}
+function shouldFetchSchedule(input) {
+  if (input.inFlight) return false;
+  const ageMs = cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs);
+  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS) return false;
+  if (input.lastFailedAtMs !== null && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
+    return false;
+  }
+  return true;
+}
+
+// src/version-guard.ts
 var SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
-var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2";
-var TICK_INTERVAL_MS = 3e4;
-var NO_ENTRY = { body: null, fetchedAtMs: 0 };
-var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)/;
+var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 var COMPARATOR_PATTERN = /^(>=|<=|>|<|=)?(\d+)\.(\d+)\.(\d+)$/;
 function compare(a, b) {
   for (let index = 0; index < 3; index++) {
@@ -286,20 +267,23 @@ function assertSupportedHost(version) {
     );
   }
 }
-function cacheAgeMs(cache, nowMs) {
-  if (cache.body === null || cache.fetchedAtMs <= 0) return null;
-  return Math.max(0, nowMs - cache.fetchedAtMs);
-}
-function needsFetch(cache, nowMs) {
-  const age = cacheAgeMs(cache, nowMs);
-  return age === null || age > MAX_CACHE_AGE_MS;
-}
+
+// src/tui.tsx
+import { jsx, jsxs } from "@opentui/solid/jsx-runtime";
+var SIDEBAR_SLOT = "sidebar.content";
+var STATUS_SLOT = "prompt.footer.status";
+var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2";
+var TICK_INTERVAL_MS = 3e4;
+var NO_ENTRY = { body: null, fetchedAtMs: 0 };
 async function refreshSchedule(updateCache, signal) {
   const response = await fetch(SCHEDULE_URL, { signal });
   if (!response.ok) {
     throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`);
   }
   const body = await response.text();
+  if (signal.aborted) {
+    throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.");
+  }
   if (renderSidebarLine({ body, now: /* @__PURE__ */ new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
     throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.");
   }
@@ -325,35 +309,19 @@ function toneColour(context, tone) {
   }
 }
 function PeakLine(props) {
-  const view = createMemo(() => {
-    const now = props.now();
-    return evaluateSchedule({
-      body: props.cache.body,
-      now,
-      cacheAgeMs: cacheAgeMs(props.cache, now.getTime())
-    });
-  });
   return /* @__PURE__ */ jsxs("box", { flexDirection: "row", children: [
-    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: view().prefix }),
-    /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, view().tone), children: view().state }),
-    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: view().suffix })
+    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: props.view().prefix }),
+    /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, props.view().tone), children: props.view().state }),
+    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: props.view().suffix })
   ] });
 }
 function SidebarPeak(props) {
   onMount(() => props.onMounted());
   onCleanup(() => props.onUnmounted());
-  return /* @__PURE__ */ jsx(PeakLine, { context: props.context, cache: props.cache, now: props.now });
+  return /* @__PURE__ */ jsx(PeakLine, { context: props.context, view: props.view });
 }
 function StatusPeak(props) {
-  const view = createMemo(() => {
-    const now = props.now();
-    return evaluateSchedule({
-      body: props.cache.body,
-      now,
-      cacheAgeMs: cacheAgeMs(props.cache, now.getTime())
-    });
-  });
-  return /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, view().tone), children: "\u25CF" });
+  return /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, props.view().tone), children: "\u25CF" });
 }
 var mod = {
   id: "deepseek-peak.tui",
@@ -363,7 +331,49 @@ var mod = {
       initial: NO_ENTRY
     });
     const [now, setNow] = createSignal(/* @__PURE__ */ new Date());
-    const timer = setInterval(() => setNow(/* @__PURE__ */ new Date()), TICK_INTERVAL_MS);
+    const view = createMemo(() => {
+      const moment = now();
+      return evaluateSchedule({
+        body: cache.body,
+        now: moment,
+        cacheAgeMs: cacheAgeMs(cache.body, cache.fetchedAtMs, moment.getTime())
+      });
+    });
+    let inFlight = false;
+    let lastFailedAtMs = null;
+    const lifetime = new AbortController();
+    function maybeRefresh(nowMs) {
+      if (lifetime.signal.aborted) return;
+      if (!shouldFetchSchedule({
+        body: cache.body,
+        fetchedAtMs: cache.fetchedAtMs,
+        nowMs,
+        inFlight,
+        lastFailedAtMs
+      })) {
+        return;
+      }
+      inFlight = true;
+      const request = new AbortController();
+      const abortRequest = () => request.abort();
+      lifetime.signal.addEventListener("abort", abortRequest, { once: true });
+      if (lifetime.signal.aborted) request.abort();
+      const timeout = setTimeout(() => request.abort(), FETCH_TIMEOUT_MS);
+      void refreshSchedule(updateCache, request.signal).then(() => {
+        lastFailedAtMs = null;
+      }).catch(() => {
+        lastFailedAtMs = Date.now();
+      }).finally(() => {
+        clearTimeout(timeout);
+        lifetime.signal.removeEventListener("abort", abortRequest);
+        inFlight = false;
+      });
+    }
+    const timer = setInterval(() => {
+      const moment = /* @__PURE__ */ new Date();
+      setNow(moment);
+      maybeRefresh(moment.getTime());
+    }, TICK_INTERVAL_MS);
     const [sidebarMounted, setSidebarMounted] = createSignal(null);
     let mountCheck;
     mountCheck = setTimeout(() => {
@@ -375,8 +385,7 @@ var mod = {
         SidebarPeak,
         {
           context,
-          cache,
-          now,
+          view,
           onMounted: () => {
             if (mountCheck !== void 0) clearTimeout(mountCheck);
             mountCheck = void 0;
@@ -388,17 +397,13 @@ var mod = {
     });
     const releaseStatusSlot = context.ui.slot({
       append: STATUS_SLOT,
-      render: () => /* @__PURE__ */ jsx(Show, { when: sidebarMounted() === false, children: /* @__PURE__ */ jsx(StatusPeak, { context, cache, now }) })
+      render: () => /* @__PURE__ */ jsx(Show, { when: sidebarMounted() === false, children: /* @__PURE__ */ jsx(StatusPeak, { context, view }) })
     });
-    const inflight = new AbortController();
-    if (needsFetch(cache, now().getTime())) {
-      void refreshSchedule(updateCache, inflight.signal).catch(() => {
-      });
-    }
+    maybeRefresh(now().getTime());
     return () => {
       if (mountCheck !== void 0) clearTimeout(mountCheck);
       clearInterval(timer);
-      inflight.abort();
+      lifetime.abort();
       releaseSidebarSlot();
       releaseStatusSlot();
     };

@@ -1,5 +1,5 @@
 /**
- * The tested seam: page body + moment + cache age in, sidebar line out.
+ * The tested seam: catalogue body + moment + cache age in, sidebar line out.
  *
  * Everything this module needs to vary is a parameter. It never reads the host
  * clock and never reads the host timezone, so the same inputs render the same
@@ -22,7 +22,6 @@ export const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000
 
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
-const MINUTES_PER_DAY = 24 * 60
 
 export interface SidebarLineInput {
   /** The fetched schedule body. `null` when no fetch has ever succeeded. */
@@ -45,13 +44,6 @@ interface Schedule {
   /** UTC weekday numbers the windows apply to, 0 = Sunday. */
   readonly days: ReadonlySet<number>
 }
-
-/**
- * Former prose schedule parser. Kept so older captured page bodies still work
- * at the tested seam.
- */
-const PEAK_HOURS_SENTENCE =
-  /peak hours are (\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+and\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s+UTC,\s*([A-Za-z]+)\s+(?:through|to|-)\s*([A-Za-z]+)/i
 
 const WEEKDAY_NAMES = [
   "sunday",
@@ -112,7 +104,7 @@ export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
   }
 
   if (input.body === null) return unknown
-  if (input.cacheAgeMs === null || input.cacheAgeMs > MAX_CACHE_AGE_MS) return unknown
+  if (input.cacheAgeMs === null || input.cacheAgeMs < 0 || input.cacheAgeMs > MAX_CACHE_AGE_MS) return unknown
 
   const schedule = parseSchedule(input.body)
   if (schedule === null) return unknown
@@ -154,7 +146,7 @@ function parseSchedule(body: string): Schedule | null {
   try {
     return parseCatalogSchedule(JSON.parse(body))
   } catch {
-    return parsePageSchedule(body)
+    return null
   }
 }
 
@@ -262,49 +254,6 @@ function parseUtcMinutes(value: string): number | null {
   return hours * 60 + minutes
 }
 
-function parsePageSchedule(html: string): Schedule | null {
-  const text = html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/\s+/g, " ")
-
-  const match = PEAK_HOURS_SENTENCE.exec(text)
-  if (match === null) return null
-
-  const numbers = match.slice(1, 9).map(Number)
-  const from = WEEKDAY_NAMES.indexOf(match[9]!.toLowerCase())
-  const to = WEEKDAY_NAMES.indexOf(match[10]!.toLowerCase())
-  if (from < 0 || to < 0) return null
-
-  const windows: Window[] = [
-    { startMin: numbers[0]! * 60 + numbers[1]!, endMin: numbers[2]! * 60 + numbers[3]! },
-    { startMin: numbers[4]! * 60 + numbers[5]!, endMin: numbers[6]! * 60 + numbers[7]! },
-  ]
-  if (windows.some((w) => w.startMin < 0 || w.endMin > MINUTES_PER_DAY || w.startMin >= w.endMin)) {
-    return null
-  }
-
-  return { windows, days: weekdayRange(from, to) }
-}
-
-/** The days from `from` to `to` inclusive, wrapping at the end of the week. */
-function weekdayRange(from: number, to: number): ReadonlySet<number> {
-  // A single-day qualifier (one weekday named only) is a degenerate range
-  // covering exactly that day. The `through`/`to`/`-` list form does not
-  // appear that way in the published page, but a same-day rule must not expand
-  // to the whole week.
-  if (from === to) return new Set([from])
-  const days = new Set<number>()
-  let day = from
-  do {
-    days.add(day)
-    day = (day + 1) % 7
-  } while (day !== to)
-  days.add(to)
-  return days
-}
-
 function startOfUtcDay(now: Date): number {
   const elapsed =
     now.getUTCHours() * 60 * MINUTE_MS +
@@ -368,19 +317,20 @@ function formatDuration(ms: number): string {
  * Urgency of a state word.
  *
  * `urgent` and `warning` describe how close the current run of rates is to its
- * end: under five minutes, then under fifteen. `calm` is an off-peak run with
- * room left. `unknown` is not a rate and must not be coloured like one.
+ * end: under five minutes, then up to fifteen minutes inclusive. `calm` is an
+ * off-peak run with room left. `unknown` is not a rate and must not be coloured
+ * like one.
  */
 export type LineTone = "peak" | "urgent" | "warning" | "calm" | "unknown"
 
-/** Below this many minutes left in the current run, it is about to flip. */
+/** Under this many minutes left in the current run, it is about to flip. */
 export const URGENT_MINUTES = 5
 
-/** Below this many minutes left, the flip is close enough to act on. */
+/** At or under this many minutes left, the flip is close enough to act on. */
 export const WARNING_MINUTES = 15
 
 function toneForRunOut(minutesLeft: number): LineTone {
   if (minutesLeft < URGENT_MINUTES) return "urgent"
-  if (minutesLeft < WARNING_MINUTES) return "warning"
+  if (minutesLeft <= WARNING_MINUTES) return "warning"
   return "calm"
 }

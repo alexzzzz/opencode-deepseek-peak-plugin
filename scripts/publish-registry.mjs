@@ -13,6 +13,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync,
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { selectPublishVersion } from "./publish-version.mjs"
+
 const REGISTRY_URL = (process.env.NPM_REGISTRY_URL ?? "https://npm.bunny-kingsnake.ts.net").replace(/\/$/, "")
 const SSH_HOST = process.env.NPM_REGISTRY_SSH_HOST ?? "spb-ipv4"
 const REMOTE_ROOT = "/srv/npm-registry"
@@ -51,27 +53,6 @@ function run(command, args, options = {}) {
     throw new Error(`${command} ${args.join(" ")} exited with ${r.status}`)
   }
   return r
-}
-
-function parseVersion(version) {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
-  if (!m) fail(`unsupported version "${version}" in package.json`)
-  return m.slice(1).map(Number)
-}
-
-function nextVersion(version, kind) {
-  let [major, minor, patch] = parseVersion(version)
-  if (kind === "major") {
-    major += 1
-    minor = 0
-    patch = 0
-  } else if (kind === "minor") {
-    minor += 1
-    patch = 0
-  } else {
-    patch += 1
-  }
-  return `${major}.${minor}.${patch}`
 }
 
 function fetchPackument(name) {
@@ -120,10 +101,14 @@ function restore() {
 try {
   const existing = await fetchPackument(pkg.name)
   const currentVersion = pkg.version
-  let version = currentVersion
+  const version = selectPublishVersion({
+    currentVersion,
+    bump,
+    existingVersions: Object.keys(existing?.versions ?? {}),
+    latest: existing?.["dist-tags"]?.latest ?? null,
+  })
 
-  if (existing?.versions?.[currentVersion]) {
-    version = nextVersion(currentVersion, bump)
+  if (version !== currentVersion) {
     pkg.version = version
     writeFileSync(packageJsonPath, `${JSON.stringify(pkg, null, 2)}\n`)
     if (existsSync(lockPath)) {
@@ -132,7 +117,7 @@ try {
       if (lock.packages?.[""]) lock.packages[""].version = version
       writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`)
     }
-    console.log(`${pkg.name}: ${currentVersion} is already published, bumped to ${version}`)
+    console.log(`${pkg.name}: choosing unpublished version ${version} (from ${currentVersion})`)
   }
 
   run("npm", ["run", "check", "--if-present"])

@@ -1,5 +1,5 @@
 /**
- * The tested seam: page body + moment + cache age in, sidebar line out.
+ * The tested seam: catalogue body + moment + cache age in, sidebar line out.
  *
  * Everything this module needs to vary is a parameter. It never reads the host
  * clock and never reads the host timezone, so the same inputs render the same
@@ -54,11 +54,12 @@ export declare function evaluateSchedule(input: SidebarLineInput): ScheduleView;
  * Urgency of a state word.
  *
  * `urgent` and `warning` describe how close the current run of rates is to its
- * end: under five minutes, then under fifteen. `calm` is an off-peak run with
- * room left. `unknown` is not a rate and must not be coloured like one.
+ * end: under five minutes, then up to fifteen minutes inclusive. `calm` is an
+ * off-peak run with room left. `unknown` is not a rate and must not be coloured
+ * like one.
  */
 export type LineTone = "peak" | "urgent" | "warning" | "calm" | "unknown";
-/** Below this many minutes left in the current run, it is about to flip. */
+/** Under this many minutes left in the current run, it is about to flip. */
 export declare const URGENT_MINUTES = 5;
-/** Below this many minutes left, the flip is close enough to act on. */
+/** At or under this many minutes left, the flip is close enough to act on. */
 export declare const WARNING_MINUTES = 15;

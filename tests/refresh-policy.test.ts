@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test"
+
+import { MAX_CACHE_AGE_MS } from "../src/peak-line"
+import { RETRY_COOLDOWN_MS, cacheAgeMs, shouldFetchSchedule, type RefreshPolicyInput } from "../src/refresh-policy"
+
+const NOW = Date.parse("2026-10-12T12:00:00Z")
+const BODY = '{"data":[]}'
+
+function input(overrides: Partial<RefreshPolicyInput> = {}): RefreshPolicyInput {
+  return {
+    body: BODY,
+    fetchedAtMs: NOW - 60 * 60 * 1000,
+    nowMs: NOW,
+    inFlight: false,
+    lastFailedAtMs: null,
+    ...overrides,
+  }
+}
+
+describe("refresh policy", () => {
+  const cases: readonly (readonly [string, RefreshPolicyInput, boolean])[] = [
+    ["an absent cache is due", input({ body: null, fetchedAtMs: 0 }), true],
+    ["a body without a fetch timestamp is due", input({ fetchedAtMs: 0 }), true],
+    ["a fresh cache is not due", input(), false],
+    ["a cache exactly one day old is still fresh", input({ fetchedAtMs: NOW - MAX_CACHE_AGE_MS }), false],
+    ["a cache older than one day is due", input({ fetchedAtMs: NOW - MAX_CACHE_AGE_MS - 1 }), true],
+    ["a timestamp in the future is due", input({ fetchedAtMs: NOW + 60_000 }), true],
+    [
+      "a future-timestamped cache is still due with a parseable body",
+      input({ fetchedAtMs: NOW + 25 * 60 * 60 * 1000 }),
+      true,
+    ],
+    [
+      "a failed attempt inside the cooldown suppresses retry",
+      input({ body: null, fetchedAtMs: 0, lastFailedAtMs: NOW - (RETRY_COOLDOWN_MS - 1) }),
+      false,
+    ],
+    [
+      "a failed attempt for an expired cache inside the cooldown suppresses retry",
+      input({ fetchedAtMs: NOW - MAX_CACHE_AGE_MS - 1, lastFailedAtMs: NOW - 60_000 }),
+      false,
+    ],
+    [
+      "a failed attempt at the cooldown boundary retries",
+      input({ body: null, fetchedAtMs: 0, lastFailedAtMs: NOW - RETRY_COOLDOWN_MS }),
+      true,
+    ],
+    [
+      "a failed attempt after the cooldown retries",
+      input({ body: null, fetchedAtMs: 0, lastFailedAtMs: NOW - RETRY_COOLDOWN_MS - 1 }),
+      true,
+    ],
+    [
+      "a success clears the failure state so fresh cache suppresses fetch",
+      input({ fetchedAtMs: NOW - 60_000, lastFailedAtMs: null }),
+      false,
+    ],
+    [
+      "after a success, expiry later in the session is due without an old cooldown",
+      input({ fetchedAtMs: NOW - MAX_CACHE_AGE_MS - 1, lastFailedAtMs: null }),
+      true,
+    ],
+    ["an in-flight fetch suppresses another for an absent cache", input({ body: null, fetchedAtMs: 0, inFlight: true }), false],
+    [
+      "an in-flight fetch suppresses another for an expired cache",
+      input({ fetchedAtMs: NOW - MAX_CACHE_AGE_MS - 1, inFlight: true }),
+      false,
+    ],
+  ]
+
+  for (const [name, policyInput, expected] of cases) {
+    test(name, () => {
+      expect(shouldFetchSchedule(policyInput)).toBe(expected)
+    })
+  }
+})
+
+describe("cache age", () => {
+  test("returns the elapsed age for a usable entry", () => {
+    expect(cacheAgeMs(BODY, NOW - 1234, NOW)).toBe(1234)
+  })
+
+  test("returns null for an absent, untimestamped, or future-dated entry", () => {
+    expect(cacheAgeMs(null, NOW - 1234, NOW)).toBeNull()
+    expect(cacheAgeMs(BODY, 0, NOW)).toBeNull()
+    expect(cacheAgeMs(BODY, NOW + 1, NOW)).toBeNull()
+  })
+})

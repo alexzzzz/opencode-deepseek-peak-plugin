@@ -16,16 +16,16 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Codebase
 
-**Seam.** `src/peak-line.ts` holds the one tested seam: `renderSidebarLine({ body, now, cacheAgeMs })` returns the line a reader sees. `evaluateSchedule` is that same evaluation plus the prefix, state word, duration and tone the wiring colours. `now` is a parameter, never an internal clock read. A behaviour change lands as a case in `tests/peak-line.test.ts` that fails before and passes after.
+**Seam.** `src/peak-line.ts` holds the tested line seam: `renderSidebarLine({ body, now, cacheAgeMs })` returns the line a reader sees. `evaluateSchedule` is that same evaluation plus the prefix, state word, duration and tone the wiring colours. `now` is a parameter, never an internal clock read. A line behaviour change lands as a case in `tests/peak-line.test.ts` that fails before and passes after. `src/refresh-policy.ts` holds the pure refresh decision, and `src/version-guard.ts` holds the pure host check; each has its own table-driven test suite.
 
 **Slots.** `SIDEBAR_SLOT` and `STATUS_SLOT` in `src/tui.tsx` are the only slot names in the codebase. `SIDEBAR_SLOT` carries the line; `STATUS_SLOT` carries the fallback dot for terminals where the sidebar does not mount. Relocating either is a one-token change to that constant.
 
-**Guard.** `setup` throws unless `context.app.version` satisfies `SUPPORTED_OPENCODE_RANGE`. The host reads no plugin version field, so the check lives in code.
+**Guard.** `setup` throws unless `context.app.version` satisfies `SUPPORTED_OPENCODE_RANGE` via `assertSupportedHost` in `src/version-guard.ts`. The host reads no plugin version field, so the check lives in code.
 
-**Wiring.** `src/tui.tsx` is thin by decision: durable cache, one fetch, one 30-second tick, two slots, and the theme lookup that maps a tone to a colour. No host-boundary test seam exists.
+**Wiring.** `src/tui.tsx` is thin by decision: durable cache, one shared schedule view, refresh through the pure policy (retry cooldown, single in-flight request, timeout, abort on cleanup), one 30-second tick, two slots, and the theme lookup that maps a tone to a colour. No host-boundary test seam exists.
 
 **Build.** `dist/` is committed because `opencode plugin add github:...` installs straight from the repository, so a `src/` change and a `bun run build` belong in the same commit. The build then loads the bundle it just wrote, so an entry the host cannot evaluate fails the build instead of failing at startup. See [CONTRIBUTING.md](./CONTRIBUTING.md) for what the bundle keeps external.
 
-**Publish.** Run `bun run publish:registry` to publish to the private registry `https://npm.bunny-kingsnake.ts.net/`. `scripts/publish-registry.mjs` bumps the patch version when the current one is already published, runs `npm run check`, packs the tarball and uploads it over SSH to the registry host.
+**Publish.** Run `bun run publish:registry` to publish to the private registry `https://npm.bunny-kingsnake.ts.net/`. `scripts/publish-registry.mjs` picks the first unpublished version with `scripts/publish-version.mjs` (refusing anything not newer than registry `latest`), runs `npm run check`, packs the tarball and uploads it over SSH to the registry host.
 
 **Verify.** Commands are `package.json` scripts: `bun test`, `bun run test:live`, `bun run build`, `bunx tsc --noEmit`. After changing `src/tui.tsx`, run the live check in [docs/live-check.md](./docs/live-check.md) by hand; it cannot be automated without a live opencode.
