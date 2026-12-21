@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "opencode-deepseek-peak-plugin",
+      "name": "@alexzzzz/opencode-deepseek-peak-plugin",
       "dependencies": {
         "@opencode/plugin": "2.2.0",
       },

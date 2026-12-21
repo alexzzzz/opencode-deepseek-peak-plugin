@@ -1,4 +1,4 @@
-# opencode-deepseek-peak-plugin
+# @alexzzzz/opencode-deepseek-peak-plugin
 
 ## Agent skills
 

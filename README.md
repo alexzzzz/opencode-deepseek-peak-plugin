@@ -1,10 +1,10 @@
-# opencode-deepseek-peak-plugin
+# @alexzzzz/opencode-deepseek-peak-plugin
 
 Shows whether DeepSeek is currently in a peak or off-peak rate window, and how long remains until the rate changes. The schedule comes from [OpenCode's public Go model catalog](https://opencode.ai/inference/go/v1/models); the plugin never guesses and never carries stale data.
 
 ## Install
 
-The package is not on npm yet. Install from the repository:
+The package lives in the private registry `https://npm.bunny-kingsnake.ts.net/`. Install from the registry, or from the repository:
 
 ```sh
 opencode plugin add github:alexzzzz/opencode-deepseek-peak-plugin
@@ -18,11 +18,11 @@ Or add the repository to the `plugins` array in `opencode.json` (or `opencode.js
 }
 ```
 
-Once published, installing by package name works:
+Installing by package name from the registry:
 
 ```sh
-opencode plugin add opencode-deepseek-peak-plugin
-opencode plugin add opencode-deepseek-peak-plugin@0.1.0
+opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin
+opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin@0.1.0
 ```
 
 This is a TUI plugin. When you install it through the package manager, the CLI loads it automatically; you do not hand-edit `~/.config/opencode/plugins/`.

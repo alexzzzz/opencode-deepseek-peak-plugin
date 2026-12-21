@@ -1,5 +1,5 @@
 {
-  "name": "opencode-deepseek-peak-plugin",
+  "name": "@alexzzzz/opencode-deepseek-peak-plugin",
   "version": "0.1.0",
   "description": "opencode TUI plugin: shows whether DeepSeek is in a peak or off-peak rate window, and how long until it closes.",
   "license": "WTFPL",
@@ -39,7 +39,9 @@
     "prepublishOnly": "bun run build",
     "test": "bun test",
     "test:live": "bun test ./tests/live/contract.live.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "bun run build && bun test && bun run typecheck",
+    "publish:registry": "node scripts/publish-registry.mjs"
   },
   "dependencies": {
     "@opencode/plugin": "2.2.0"
@@ -68,9 +70,5 @@
     "esbuild": "^0.28.2",
     "solid-js": "1.9.12",
     "typescript": "^5.9.3"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
   }
 }
