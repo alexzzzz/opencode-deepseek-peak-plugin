@@ -42,6 +42,28 @@ export interface ScheduleRefreshInput {
   readonly setDisplayedNowMs: (nowMs: number) => void
 }
 
+export interface EffectiveDisplayedMomentInput {
+  /** The instance's last ticked moment. */
+  readonly tickedNowMs: number
+  /** Epoch milliseconds of the fetch that produced the cached body; 0 when none. */
+  readonly fetchedAtMs: number
+  /** The current wall-clock moment supplied by the host wiring. */
+  readonly wallNowMs: number
+}
+
+/**
+ * The moment the shared schedule view evaluates at.
+ *
+ * The shared view is reactive to the durable cache, so another instance's
+ * fresh entry can arrive between this instance's ticks. Taking the later of
+ * the ticked moment and the fetch timestamp advances a stalled tick to the
+ * new entry, while capping the fetch timestamp at the wall clock keeps a
+ * genuinely future-dated entry rendering `unknown`.
+ */
+export function effectiveDisplayedNowMs(input: EffectiveDisplayedMomentInput): number {
+  return Math.max(input.tickedNowMs, Math.min(input.fetchedAtMs, input.wallNowMs))
+}
+
 export interface ScheduleViewInput {
   readonly body: string | null
   readonly fetchedAtMs: number

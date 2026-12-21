@@ -221,6 +221,9 @@ function shouldFetchSchedule(input) {
 }
 
 // src/refresh-schedule.ts
+function effectiveDisplayedNowMs(input) {
+  return Math.max(input.tickedNowMs, Math.min(input.fetchedAtMs, input.wallNowMs));
+}
 function scheduleView(input) {
   return evaluateSchedule({
     body: input.body,
@@ -345,7 +348,11 @@ var mod = {
       return scheduleView({
         body: cache.body,
         fetchedAtMs: cache.fetchedAtMs,
-        nowMs: moment.getTime()
+        nowMs: effectiveDisplayedNowMs({
+          tickedNowMs: moment.getTime(),
+          fetchedAtMs: cache.fetchedAtMs,
+          wallNowMs: Date.now()
+        })
       });
     });
     let inFlight = false;

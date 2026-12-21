@@ -96,6 +96,17 @@ Run `opencode` twice in quick succession.
 Expected: the second start shows a single line only; no duplicate timers. Re-run
 `bun test` after each run — it must stay green.
 
+Two-instance scenario: delete or age the durable cache entry so it is absent or
+expired, then start two `opencode` instances side by side. Let one instance
+refresh the schedule while the other stays on its own 30-second tick.
+
+Expected: the instance that refreshed shows the real `peak` or `off-peak` line,
+and the other instance shows the same real line as soon as it receives the
+shared cache update, never `unknown`, without waiting for its next tick.
+
+Failure: the instance that did not fetch flashes `unknown` until its next
+30-second tick.
+
 ## 6. Outage sub-test
 
 Block `opencode.ai` (for example via `/etc/hosts`: `127.0.0.1 opencode.ai`) or a
