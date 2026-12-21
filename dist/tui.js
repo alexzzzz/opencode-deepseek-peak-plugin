@@ -27,9 +27,6 @@ var WEEKDAY_NUMBERS = {
   fri: 5,
   sat: 6
 };
-function renderSidebarLine(input) {
-  return evaluateSchedule(input).line;
-}
 function evaluateSchedule(input) {
   const unknown = {
     line: UNKNOWN_LINE,
@@ -57,9 +54,9 @@ function evaluateSchedule(input) {
       tone: "peak"
     };
   }
-  const next = nextWindow(schedule, nowMs, weekday, dayStartMs);
-  if (next === null) return unknown;
-  const msUntilChange = next.startMs - nowMs;
+  const nextMs = nextWindow(schedule, nowMs, weekday, dayStartMs);
+  if (nextMs === null) return unknown;
+  const msUntilChange = nextMs - nowMs;
   const suffix = ` (${formatDuration(msUntilChange)})`;
   return {
     line: `DeepSeek: off-peak${suffix}`,
@@ -68,6 +65,9 @@ function evaluateSchedule(input) {
     suffix,
     tone: toneForRunOut(msUntilChange / MINUTE_MS)
   };
+}
+function hasParseableSchedule(body) {
+  return body !== null && parseSchedule(body) !== null;
 }
 function parseSchedule(body) {
   try {
@@ -182,7 +182,7 @@ function nextWindow(schedule, nowMs, weekday, dayStartMs) {
     const thatDay = dayStartMs + offset * DAY_MS;
     for (const window of schedule.windows) {
       const startMs = thatDay + window.startMin * MINUTE_MS;
-      if (startMs > nowMs) return { window, startMs };
+      if (startMs > nowMs) return startMs;
     }
   }
   return null;
@@ -211,17 +211,49 @@ function cacheAgeMs(body, fetchedAtMs, nowMs) {
 function shouldFetchSchedule(input) {
   if (input.inFlight) return false;
   const ageMs = cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs);
-  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS) return false;
+  if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS && hasParseableSchedule(input.body)) {
+    return false;
+  }
   if (input.lastFailedAtMs !== null && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
     return false;
   }
   return true;
 }
 
+// src/refresh-schedule.ts
+function scheduleView(input) {
+  return evaluateSchedule({
+    body: input.body,
+    now: new Date(input.nowMs),
+    cacheAgeMs: cacheAgeMs(input.body, input.fetchedAtMs, input.nowMs)
+  });
+}
+async function refreshSchedule(input) {
+  const response = await input.fetch(SCHEDULE_URL, { signal: input.signal });
+  if (!response.ok) {
+    throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`);
+  }
+  const body = await response.text();
+  if (input.signal.aborted) {
+    throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.");
+  }
+  if (!hasParseableSchedule(body)) {
+    throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.");
+  }
+  const fetchedAtMs = input.nowMs();
+  await input.updateCache((draft) => {
+    draft.body = body;
+    draft.fetchedAtMs = fetchedAtMs;
+  });
+  input.setDisplayedNowMs(Math.max(fetchedAtMs, input.nowMs()));
+}
+
 // src/version-guard.ts
-var SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
-var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-var COMPARATOR_PATTERN = /^(>=|<=|>|<|=)?(\d+)\.(\d+)\.(\d+)$/;
+var MIN_SUPPORTED_OPENCODE_VERSION = [2, 0, 0];
+var EXCLUSIVE_UPPER_OPENCODE_VERSION = [3, 0, 0];
+var SUPPORTED_OPENCODE_RANGE = `>=${MIN_SUPPORTED_OPENCODE_VERSION.join(".")} <${EXCLUSIVE_UPPER_OPENCODE_VERSION.join(".")}`;
+var VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+var COMPARATOR_PATTERN = /^(>=|<)(\d+)\.(\d+)\.(\d+)$/;
 function compare(a, b) {
   for (let index = 0; index < 3; index++) {
     if (a[index] !== b[index]) return a[index] - b[index];
@@ -229,12 +261,8 @@ function compare(a, b) {
   return 0;
 }
 var COMPARISONS = {
-  "": (a, b) => compare(a, b) === 0,
-  ">": (a, b) => compare(a, b) > 0,
   ">=": (a, b) => compare(a, b) >= 0,
-  "<": (a, b) => compare(a, b) < 0,
-  "<=": (a, b) => compare(a, b) <= 0,
-  "=": (a, b) => compare(a, b) === 0
+  "<": (a, b) => compare(a, b) < 0
 };
 function parseRange(range) {
   return range.split(/\s+/).filter((term) => term.length > 0).map((term) => {
@@ -245,10 +273,7 @@ function parseRange(range) {
       );
     }
     const target = [Number(match[2]), Number(match[3]), Number(match[4])];
-    const compareToTarget = COMPARISONS[match[1] ?? ""];
-    if (compareToTarget === void 0) {
-      throw new Error(`opencode-deepseek-peak-plugin: unsupported operator "${match[1]}" in ${SUPPORTED_OPENCODE_RANGE}.`);
-    }
+    const compareToTarget = COMPARISONS[match[1]];
     return (version) => compareToTarget(version, target);
   });
 }
@@ -260,8 +285,9 @@ function assertSupportedHost(version) {
     );
   }
   const current = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const supported = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current));
-  if (!supported) {
+  const withinRange = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current));
+  const prereleaseOfMinimum = match[4] !== void 0 && compare(current, MIN_SUPPORTED_OPENCODE_VERSION) === 0;
+  if (!withinRange || prereleaseOfMinimum) {
     throw new Error(
       `opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ${SUPPORTED_OPENCODE_RANGE}. Refusing to render a rate on an unverified host.`
     );
@@ -275,23 +301,6 @@ var STATUS_SLOT = "prompt.footer.status";
 var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2";
 var TICK_INTERVAL_MS = 3e4;
 var NO_ENTRY = { body: null, fetchedAtMs: 0 };
-async function refreshSchedule(updateCache, signal) {
-  const response = await fetch(SCHEDULE_URL, { signal });
-  if (!response.ok) {
-    throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`);
-  }
-  const body = await response.text();
-  if (signal.aborted) {
-    throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.");
-  }
-  if (renderSidebarLine({ body, now: /* @__PURE__ */ new Date(), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
-    throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.");
-  }
-  await updateCache((draft) => {
-    draft.body = body;
-    draft.fetchedAtMs = Date.now();
-  });
-}
 var PEAK_COLOUR = "#f76ecb";
 function toneColour(context, tone) {
   const feedback = context.theme.text.feedback;
@@ -333,10 +342,10 @@ var mod = {
     const [now, setNow] = createSignal(/* @__PURE__ */ new Date());
     const view = createMemo(() => {
       const moment = now();
-      return evaluateSchedule({
+      return scheduleView({
         body: cache.body,
-        now: moment,
-        cacheAgeMs: cacheAgeMs(cache.body, cache.fetchedAtMs, moment.getTime())
+        fetchedAtMs: cache.fetchedAtMs,
+        nowMs: moment.getTime()
       });
     });
     let inFlight = false;
@@ -357,9 +366,14 @@ var mod = {
       const request = new AbortController();
       const abortRequest = () => request.abort();
       lifetime.signal.addEventListener("abort", abortRequest, { once: true });
-      if (lifetime.signal.aborted) request.abort();
       const timeout = setTimeout(() => request.abort(), FETCH_TIMEOUT_MS);
-      void refreshSchedule(updateCache, request.signal).then(() => {
+      void refreshSchedule({
+        fetch,
+        updateCache,
+        nowMs: () => Date.now(),
+        signal: request.signal,
+        setDisplayedNowMs: (nowMs2) => setNow(new Date(nowMs2))
+      }).then(() => {
         lastFailedAtMs = null;
       }).catch(() => {
         lastFailedAtMs = Date.now();

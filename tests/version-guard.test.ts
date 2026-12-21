@@ -29,6 +29,9 @@ describe("opencode version guard", () => {
   }
 
   const unsupported = [
+    ["a prerelease of the minimum (beta)", "2.0.0-beta.1"],
+    ["a prerelease of the minimum (alpha)", "2.0.0-alpha"],
+    ["a prerelease of the minimum (numeric)", "2.0.0-0"],
     ["below the minimum", "1.99.99"],
     ["the major before 2.x", "0.9.9"],
     ["the next major", "3.0.0"],

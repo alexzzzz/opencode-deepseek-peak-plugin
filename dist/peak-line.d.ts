@@ -51,6 +51,13 @@ export interface ScheduleView {
  */
 export declare function evaluateSchedule(input: SidebarLineInput): ScheduleView;
 /**
+ * Whether the body carries a DeepSeek schedule the line seam can evaluate.
+ *
+ * Shared by the refresh policy and the refresh write gate so both ask the same
+ * question through the one parser the line uses.
+ */
+export declare function hasParseableSchedule(body: string | null): boolean;
+/**
  * Urgency of a state word.
  *
  * `urgent` and `warning` describe how close the current run of rates is to its

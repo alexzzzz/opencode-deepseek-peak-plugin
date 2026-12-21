@@ -11,7 +11,7 @@
  * line. The upper bound is what lets the guard fail at all; without it the
  * guard could never report an incompatible host.
  */
-export declare const SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0";
+export declare const SUPPORTED_OPENCODE_RANGE: string;
 /**
  * Refuses to load on a host this plugin has not been reasoned about.
  *
