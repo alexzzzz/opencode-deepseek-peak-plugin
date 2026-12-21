@@ -4,16 +4,13 @@ import { fileURLToPath } from "node:url"
 
 import { evaluateSchedule, renderSidebarLine } from "../src/peak-line"
 
-/** Trimmed capture of the former prose schedule source. */
-const PAGE = readFileSync(fileURLToPath(new URL("./fixtures/console-go.html", import.meta.url)), "utf8")
-
 /** Public Go model catalog carrying DeepSeek's structured price multipliers. */
 const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
 
 /** A cache entry an hour old is comfortably fresh. */
 const FRESH_MS = 60 * 60 * 1000
 
-/** Monday 12 October 2026, a weekday the captured page describes. */
+/** Monday 12 October 2026, a weekday the catalog describes. */
 const MONDAY = "2026-10-12"
 
 function lineAt(iso: string, body: string | null = MODELS, cacheAgeMs: number | null = FRESH_MS) {
@@ -54,7 +51,7 @@ describe("state evaluation", () => {
 })
 
 describe("off-peak across the weekend", () => {
-  // Saturday 17 and Sunday 18 October 2026. The captured page says weekends are
+  // Saturday 17 and Sunday 18 October 2026. The catalog says weekends are
   // off-peak, so the countdown must skip them rather than land inside one.
 
   test("on a Saturday, off-peak counts to Monday morning", () => {
@@ -79,20 +76,25 @@ describe("cache age", () => {
   const INSIDE_PEAK = `${MONDAY}T02:16:00Z`
 
   test("a fresh entry renders the state", () => {
-    expect(lineAt(INSIDE_PEAK, PAGE, 60 * 1000)).toBe("DeepSeek: peak (1h 44m)")
+    expect(lineAt(INSIDE_PEAK, MODELS, 60 * 1000)).toBe("DeepSeek: peak (1h 44m)")
   })
 
   test("no entry at all renders unknown", () => {
-    expect(lineAt(INSIDE_PEAK, PAGE, null)).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, MODELS, null)).toBe("DeepSeek: unknown")
     expect(lineAt(INSIDE_PEAK, null)).toBe("DeepSeek: unknown")
   })
 
   test("an entry older than a day is treated as no entry and renders unknown", () => {
-    expect(lineAt(INSIDE_PEAK, PAGE, DAY_MS + 1)).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, MODELS, DAY_MS + 1)).toBe("DeepSeek: unknown")
   })
 
   test("an entry exactly a day old is still fresh, because only an older one is not", () => {
-    expect(lineAt(INSIDE_PEAK, PAGE, DAY_MS)).toBe("DeepSeek: peak (1h 44m)")
+    expect(lineAt(INSIDE_PEAK, MODELS, DAY_MS)).toBe("DeepSeek: peak (1h 44m)")
+  })
+
+  test("a negative cache age is treated as absent, not clamped to zero", () => {
+    expect(lineAt(INSIDE_PEAK, MODELS, -1)).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, MODELS, -DAY_MS)).toBe("DeepSeek: unknown")
   })
 })
 
@@ -122,39 +124,27 @@ describe("duration formatting", () => {
   })
 })
 
-describe("page parse", () => {
+describe("invalid catalog bodies", () => {
   const INSIDE_PEAK = `${MONDAY}T02:16:00Z`
 
-  test("a page carrying only the pricing tables renders unknown", () => {
-    const tablesOnly = `<p>Models reached through OpenCode Go are billed at two rates.</p>
-      <div data-plan-tabs="flash"><table><tbody>
-        <tr><td>Input (Peak)</td><td>$0.28 / 1M</td></tr>
-        <tr><td>Input (Off-Peak)</td><td>$0.14 / 1M</td></tr>
-      </tbody></table></div>`
-    expect(lineAt(INSIDE_PEAK, tablesOnly)).toBe("DeepSeek: unknown")
+  test("malformed JSON renders unknown rather than falling back to a guess", () => {
+    expect(lineAt(INSIDE_PEAK, '{"data": [')).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, "not json at all")).toBe("DeepSeek: unknown")
   })
 
-  test("a page whose peak sentence is reworded renders unknown rather than a guess", () => {
-    const reworded = `<p><strong>DeepSeek:</strong> Peak pricing applies from 01:00 to 04:00
-      and 06:00 to 10:00 UTC on Monday through Friday; every other hour is discounted.</p>`
-    expect(lineAt(INSIDE_PEAK, reworded)).toBe("DeepSeek: unknown")
+  test("an HTML error page renders unknown", () => {
+    const html = `<html><body><p>DeepSeek: Peak hours are 01:00-04:00 and 06:00-10:00
+      UTC, Monday through Friday; all other hours are Off-Peak.</p></body></html>`
+    expect(lineAt(INSIDE_PEAK, html)).toBe("DeepSeek: unknown")
   })
 
-  test("a sentence split across markup and a line break still renders", () => {
-    const wrapped = `<p><strong>DeepSeek:</strong> Peak hours are 01:00-04:00 and 06:00-10:00
-      UTC, Monday through Friday; all other hours are Off-Peak.</p>`
-    expect(lineAt(INSIDE_PEAK, wrapped)).toBe("DeepSeek: peak (1h 44m)")
-  })
-
-  test("a page naming different models still renders, because the roster rotates", () => {
-    const rotated = PAGE.replace("DeepSeek V4.1 Flash / V4 Pro:", "DeepSeek V5 Turbo:")
-    expect(lineAt(INSIDE_PEAK, rotated)).toBe("DeepSeek: peak (1h 44m)")
-  })
-
-  test("a rule naming a single weekday applies on that weekday only", () => {
-    const singleDay = PAGE.replace("Monday through Friday", "Tuesday through Tuesday")
-    expect(lineAt("2026-10-13T02:16:00Z", singleDay)).toBe("DeepSeek: peak (1h 44m)")
-    expect(lineAt("2026-10-12T02:16:00Z", singleDay)).not.toBe("DeepSeek: peak (1h 44m)")
+  test("a catalogue with an unrecognised shape renders unknown", () => {
+    expect(lineAt(INSIDE_PEAK, "{}")).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, '{"data":[]}')).toBe("DeepSeek: unknown")
+    expect(lineAt(INSIDE_PEAK, '{"data":[{"canonical_id":"deepseek/x","cost":{"text":{"multipliers":[]}}}]}')).toBe(
+      "DeepSeek: unknown",
+    )
+    expect(lineAt(INSIDE_PEAK, "[1,2,3]")).toBe("DeepSeek: unknown")
   })
 })
 
@@ -229,24 +219,29 @@ describe("line tone", () => {
     expect(toneAt(`${MONDAY}T03:59:00Z`)).toBe("peak")
   })
 
-  test("an off-peak run turns yellow under fifteen minutes and red under five", () => {
+  test("an off-peak run turns yellow at fifteen minutes and red under five", () => {
     // The next window opens at 06:00 UTC, so these are the minutes left in the
     // off-peak run itself, not the figure the line shows.
     expect(toneAt(`${MONDAY}T05:20:00Z`)).toBe("calm")
+    expect(toneAt(`${MONDAY}T05:44:59Z`)).toBe("calm")
+    expect(toneAt(`${MONDAY}T05:45:00Z`)).toBe("warning")
     expect(toneAt(`${MONDAY}T05:46:00Z`)).toBe("warning")
     expect(toneAt(`${MONDAY}T05:51:00Z`)).toBe("warning")
+    expect(toneAt(`${MONDAY}T05:55:00Z`)).toBe("warning")
+    expect(toneAt(`${MONDAY}T05:55:01Z`)).toBe("urgent")
     expect(toneAt(`${MONDAY}T05:55:30Z`)).toBe("urgent")
     expect(toneAt(`${MONDAY}T05:59:30Z`)).toBe("urgent")
   })
 
   test("unknown is never coloured like a rate", () => {
-    expect(toneAt(`${MONDAY}T02:16:00Z`, PAGE, null)).toBe("unknown")
-    expect(toneAt(`${MONDAY}T02:16:00Z`, "<p>no schedule here</p>")).toBe("unknown")
+    expect(toneAt(`${MONDAY}T02:16:00Z`, MODELS, null)).toBe("unknown")
+    expect(toneAt(`${MONDAY}T02:16:00Z`, MODELS, -FRESH_MS)).toBe("unknown")
+    expect(toneAt(`${MONDAY}T02:16:00Z`, "not json")).toBe("unknown")
   })
 
   test("the coloured part is the state word alone", () => {
     const view = evaluateSchedule({
-      body: PAGE,
+      body: MODELS,
       now: new Date(`${MONDAY}T02:16:00Z`),
       cacheAgeMs: FRESH_MS,
     })

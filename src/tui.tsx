@@ -11,14 +11,16 @@ import type { Plugin } from "@opencode/plugin/tui"
 
 import {
   evaluateSchedule,
-  MAX_CACHE_AGE_MS,
   renderSidebarLine,
   SCHEDULE_URL,
   UNKNOWN_LINE,
   type LineTone,
+  type ScheduleView,
 } from "./peak-line.js"
+import { cacheAgeMs, FETCH_TIMEOUT_MS, shouldFetchSchedule } from "./refresh-policy.js"
+import { assertSupportedHost, SUPPORTED_OPENCODE_RANGE } from "./version-guard.js"
 
-export { SCHEDULE_URL }
+export { SCHEDULE_URL, SUPPORTED_OPENCODE_RANGE }
 
 /**
  * The only place a render slot is named. Moving the line to another slot is a
@@ -28,17 +30,6 @@ export const SIDEBAR_SLOT = "sidebar.content"
 
 /** Fallback slot used when the sidebar slot does not mount (narrow terminals). */
 export const STATUS_SLOT = "prompt.footer.status"
-
-/**
- * The opencode versions this plugin supports.
- *
- * The V2 host reads no plugin `engines` field, so the range is enforced in
- * setup against `context.app.version`. The surfaces used here — `ui.slot`,
- * `storage.store`, `app.version` — are V2 API, so the range is the whole 2.x
- * line. The upper bound is what lets the guard fail at all; without it the
- * guard could never report an incompatible host.
- */
-export const SUPPORTED_OPENCODE_RANGE = ">=2.0.0 <3.0.0"
 
 /** Durable storage key holding the last verified catalog body. */
 export const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2"
@@ -63,95 +54,9 @@ interface ScheduleCache {
 
 const NO_ENTRY: ScheduleCache = { body: null, fetchedAtMs: 0 }
 
-type Version = readonly [major: number, minor: number, patch: number]
-
-/** `2.0.28`, tolerating any prerelease or build suffix. */
-const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)/
-
-/** One term of a range: `>=`, `<=`, `<`, `>`, `=` or a bare exact version. */
-const COMPARATOR_PATTERN = /^(>=|<=|>|<|=)?(\d+)\.(\d+)\.(\d+)$/
-
-function compare(a: Version, b: Version): number {
-  for (let index = 0; index < 3; index++) {
-    if (a[index] !== b[index]) return a[index]! - b[index]!
-  }
-  return 0
-}
-
-const COMPARISONS: Record<string, (a: Version, b: Version) => boolean> = {
-  "": (a, b) => compare(a, b) === 0,
-  ">": (a, b) => compare(a, b) > 0,
-  ">=": (a, b) => compare(a, b) >= 0,
-  "<": (a, b) => compare(a, b) < 0,
-  "<=": (a, b) => compare(a, b) <= 0,
-  "=": (a, b) => compare(a, b) === 0,
-}
-
-function parseRange(range: string): readonly ((version: Version) => boolean)[] {
-  return range
-    .split(/\s+/)
-    .filter((term) => term.length > 0)
-    .map((term) => {
-      const match = COMPARATOR_PATTERN.exec(term)
-      if (match === null) {
-        throw new Error(
-          `opencode-deepseek-peak-plugin: "${term}" in ${SUPPORTED_OPENCODE_RANGE} is not a version range term.`,
-        )
-      }
-      const target: Version = [Number(match[2]), Number(match[3]), Number(match[4])]
-      const compareToTarget = COMPARISONS[match[1] ?? ""]
-      if (compareToTarget === undefined) {
-        throw new Error(`opencode-deepseek-peak-plugin: unsupported operator "${match[1]}" in ${SUPPORTED_OPENCODE_RANGE}.`)
-      }
-      return (version: Version) => compareToTarget(version, target)
-    })
-}
-
 /**
- * Refuses to load on a host this plugin has not been reasoned about.
- *
- * A silent plugin is the failure mode the spec calls out: a user would see no
- * line and have no way to tell a broken plugin from a hidden sidebar.
- */
-function assertSupportedHost(version: string): void {
-  const match = VERSION_PATTERN.exec(version.trim())
-  if (match === null) {
-    throw new Error(
-      `opencode-deepseek-peak-plugin: cannot read an opencode version from "${version}", so ` +
-        `support for ${SUPPORTED_OPENCODE_RANGE} is unverified. Refusing to render a rate.`,
-    )
-  }
-
-  const current: Version = [Number(match[1]), Number(match[2]), Number(match[3])]
-  const supported = parseRange(SUPPORTED_OPENCODE_RANGE).every((test) => test(current))
-  if (!supported) {
-    throw new Error(
-      `opencode-deepseek-peak-plugin: opencode ${version} is outside the supported range ` +
-        `${SUPPORTED_OPENCODE_RANGE}. Refusing to render a rate on an unverified host.`,
-    )
-  }
-}
-
-/**
- * Age of the cache entry in milliseconds, or `null` when there is no entry.
- *
- * `null` covers both absent cases the seam distinguishes, as the seam
- * documents: nothing was ever fetched, and nothing is held to age.
- */
-function cacheAgeMs(cache: ScheduleCache, nowMs: number): number | null {
-  if (cache.body === null || cache.fetchedAtMs <= 0) return null
-  return Math.max(0, nowMs - cache.fetchedAtMs)
-}
-
-/** Whether the schedule must be fetched before the line can say anything. */
-function needsFetch(cache: ScheduleCache, nowMs: number): boolean {
-  const age = cacheAgeMs(cache, nowMs)
-  return age === null || age > MAX_CACHE_AGE_MS
-}
-
-/**
- * Fetch the catalog and publish it. Never throws: a failure leaves the cache
- * absent, which the seam renders as `unknown`.
+ * Fetch the catalog and publish it. A failure leaves the cache absent, which
+ * the seam renders as `unknown`.
  */
 async function refreshSchedule(
   updateCache: (mutation: (draft: ScheduleCache) => void) => Promise<void>,
@@ -162,6 +67,9 @@ async function refreshSchedule(
     throw new Error(`opencode-deepseek-peak-plugin: ${SCHEDULE_URL} responded ${response.status}.`)
   }
   const body = await response.text()
+  if (signal.aborted) {
+    throw new Error("opencode-deepseek-peak-plugin: schedule refresh was aborted.")
+  }
 
   // Only cache when the body actually carries a parseable schedule. A 2xx
   // catalog that no longer matches a DeepSeek multiplier is not a *verified*
@@ -178,12 +86,6 @@ async function refreshSchedule(
   })
 }
 
-/**
- * One line in the slot. It reads the moment and the cache reactively, so the
- /**
- * Theme colour for a tone, so the line follows the reader's theme instead of
- * carrying its own palette.
- */
 /**
  * Pink for the peak word. The theme carries no pink semantic token, so this is
  * an explicit constant; every other tone comes from the theme so it follows the
@@ -208,27 +110,18 @@ function toneColour(context: Plugin.Context, tone: LineTone) {
 }
 
 /**
- * One line in the slot. It reads the moment and the cache reactively, so the
- * tick and a completed fetch both repaint it without touching the seam.
+ * One line in the slot. It renders the shared schedule view, so the tick and a
+ * completed fetch both repaint it without touching the seam.
  *
  * Only the state word carries the urgency colour; the prefix and the duration
  * stay muted so the eye lands on the state and not on the decoration.
  */
-function PeakLine(props: { context: Plugin.Context; cache: ScheduleCache; now: () => Date }) {
-  const view = createMemo(() => {
-    const now = props.now()
-    return evaluateSchedule({
-      body: props.cache.body,
-      now,
-      cacheAgeMs: cacheAgeMs(props.cache, now.getTime()),
-    })
-  })
-
+function PeakLine(props: { context: Plugin.Context; view: () => ScheduleView }) {
   return (
     <box flexDirection="row">
-      <text fg={props.context.theme.text.muted}>{view().prefix}</text>
-      <text fg={toneColour(props.context, view().tone)}>{view().state}</text>
-      <text fg={props.context.theme.text.muted}>{view().suffix}</text>
+      <text fg={props.context.theme.text.muted}>{props.view().prefix}</text>
+      <text fg={toneColour(props.context, props.view().tone)}>{props.view().state}</text>
+      <text fg={props.context.theme.text.muted}>{props.view().suffix}</text>
     </box>
   )
 }
@@ -240,35 +133,22 @@ function PeakLine(props: { context: Plugin.Context; cache: ScheduleCache; now: (
  */
 function SidebarPeak(props: {
   context: Plugin.Context
-  cache: ScheduleCache
-  now: () => Date
+  view: () => ScheduleView
   onMounted: () => void
   onUnmounted: () => void
 }) {
   onMount(() => props.onMounted())
   onCleanup(() => props.onUnmounted())
-  return <PeakLine context={props.context} cache={props.cache} now={props.now} />
+  return <PeakLine context={props.context} view={props.view} />
 }
 
 /**
  * Compact marker for the fallback slot, used when the sidebar does not mount.
- * Coloured by the same tone as the sidebar line: red while a peak window is
- * open or nearly over, yellow close to the flip, green while off-peak runs
- * long, muted while the rate is unknown.
+ * It renders the same tone from the shared schedule view as the sidebar line,
+ * so resizing the terminal never changes the answer.
  */
-function StatusPeak(props: { context: Plugin.Context; cache: ScheduleCache; now: () => Date }) {
-  const view = createMemo(() => {
-    const now = props.now()
-    return evaluateSchedule({
-      body: props.cache.body,
-      now,
-      cacheAgeMs: cacheAgeMs(props.cache, now.getTime()),
-    })
-  })
-
-  return (
-    <text fg={toneColour(props.context, view().tone)}>●</text>
-  )
+function StatusPeak(props: { context: Plugin.Context; view: () => ScheduleView }) {
+  return <text fg={toneColour(props.context, props.view().tone)}>●</text>
 }
 
 const mod: Plugin.Definition = {
@@ -284,7 +164,66 @@ const mod: Plugin.Definition = {
     // The tick belongs to setup, not to the component, so it cannot outlive the
     // plugin however the slot is mounted, unmounted or re-rendered.
     const [now, setNow] = createSignal(new Date())
-    const timer = setInterval(() => setNow(new Date()), TICK_INTERVAL_MS)
+    // One view shared by the sidebar line and the footer dot. Only rendering
+    // differs between the two displays.
+    const view = createMemo(() => {
+      const moment = now()
+      return evaluateSchedule({
+        body: cache.body,
+        now: moment,
+        cacheAgeMs: cacheAgeMs(cache.body, cache.fetchedAtMs, moment.getTime()),
+      })
+    })
+
+    let inFlight = false
+    let lastFailedAtMs: number | null = null
+    const lifetime = new AbortController()
+
+    function maybeRefresh(nowMs: number): void {
+      if (lifetime.signal.aborted) return
+      if (
+        !shouldFetchSchedule({
+          body: cache.body,
+          fetchedAtMs: cache.fetchedAtMs,
+          nowMs,
+          inFlight,
+          lastFailedAtMs,
+        })
+      ) {
+        return
+      }
+
+      inFlight = true
+      const request = new AbortController()
+      const abortRequest = () => request.abort()
+      lifetime.signal.addEventListener("abort", abortRequest, { once: true })
+      if (lifetime.signal.aborted) request.abort()
+      const timeout = setTimeout(() => request.abort(), FETCH_TIMEOUT_MS)
+
+      // Deliberately not awaited: setup must not block the first paint, and an
+      // escaping rejection makes the host drop the plugin.
+      void refreshSchedule(updateCache, request.signal)
+        .then(() => {
+          lastFailedAtMs = null
+        })
+        .catch(() => {
+          // Nothing to report and nowhere to report it to: a TUI plugin must
+          // not write to the terminal. The line stays at `unknown`, which is
+          // the honest answer when the rate could not be confirmed.
+          lastFailedAtMs = Date.now()
+        })
+        .finally(() => {
+          clearTimeout(timeout)
+          lifetime.signal.removeEventListener("abort", abortRequest)
+          inFlight = false
+        })
+    }
+
+    const timer = setInterval(() => {
+      const moment = new Date()
+      setNow(moment)
+      maybeRefresh(moment.getTime())
+    }, TICK_INTERVAL_MS)
 
     const [sidebarMounted, setSidebarMounted] = createSignal<boolean | null>(null)
 
@@ -301,8 +240,7 @@ const mod: Plugin.Definition = {
       render: () => (
         <SidebarPeak
           context={context}
-          cache={cache}
-          now={now}
+          view={view}
           onMounted={() => {
             if (mountCheck !== undefined) clearTimeout(mountCheck)
             mountCheck = undefined
@@ -317,28 +255,19 @@ const mod: Plugin.Definition = {
       append: STATUS_SLOT,
       render: () => (
         <Show when={sidebarMounted() === false}>
-          <StatusPeak context={context} cache={cache} now={now} />
+          <StatusPeak context={context} view={view} />
         </Show>
       ),
     })
 
-    const inflight = new AbortController()
-
     // A fresh entry renders on the first paint and never reaches the network.
-    if (needsFetch(cache, now().getTime())) {
-      // Deliberately not awaited: setup must not block the first paint, and an
-      // escaping rejection makes the host drop the plugin.
-      void refreshSchedule(updateCache, inflight.signal).catch(() => {
-        // Nothing to report and nowhere to report it to: a TUI plugin must not
-        // write to the terminal. The line stays at `unknown`, which is the
-        // honest answer when the rate could not be confirmed.
-      })
-    }
+    // A missing, expired, or future-dated entry starts one non-blocking fetch.
+    maybeRefresh(now().getTime())
 
     return () => {
       if (mountCheck !== undefined) clearTimeout(mountCheck)
       clearInterval(timer)
-      inflight.abort()
+      lifetime.abort()
       releaseSidebarSlot()
       releaseStatusSlot()
     }
