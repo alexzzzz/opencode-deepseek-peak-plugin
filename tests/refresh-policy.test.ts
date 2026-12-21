@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 
 import { MAX_CACHE_AGE_MS } from "../src/peak-line"
 import { RETRY_COOLDOWN_MS, cacheAgeMs, shouldFetchSchedule, type RefreshPolicyInput } from "../src/refresh-policy"
+import { MODELS, inheritedWeekdayBody } from "./fixtures/catalog"
 
-const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
 const UNPARSEABLE_BODY = '{"data":[]}'
 
 const NOW = Date.parse("2026-10-12T12:00:00Z")
@@ -29,6 +27,21 @@ describe("refresh policy", () => {
     ["a fresh cache is not due", input(), false],
     ["a fresh cache with an unparseable body is due", input({ body: UNPARSEABLE_BODY }), true],
     ["a fresh cache with a malformed body is due", input({ body: "not json" }), true],
+    [
+      "a fresh cache holding a weekday named constructor is due",
+      input({ body: inheritedWeekdayBody("constructor") }),
+      true,
+    ],
+    [
+      "a fresh cache holding a weekday named __proto__ is due",
+      input({ body: inheritedWeekdayBody("__proto__") }),
+      true,
+    ],
+    [
+      "a fresh cache holding an inherited weekday is due after the retry cooldown",
+      input({ body: inheritedWeekdayBody("constructor"), lastFailedAtMs: NOW - RETRY_COOLDOWN_MS }),
+      true,
+    ],
     [
       "a fresh unparseable cache inside the retry cooldown suppresses retry",
       input({ body: UNPARSEABLE_BODY, lastFailedAtMs: NOW - (RETRY_COOLDOWN_MS - 1) }),

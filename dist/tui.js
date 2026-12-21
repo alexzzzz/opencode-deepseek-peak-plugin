@@ -121,7 +121,7 @@ function parseMultiplier(value) {
   for (const day of utcDays.in) {
     if (typeof day !== "string") return null;
     const name = day.toLowerCase();
-    const weekday = WEEKDAY_NUMBERS[name] ?? (WEEKDAY_NAMES.includes(name) ? WEEKDAY_NAMES.indexOf(name) : void 0);
+    const weekday = Object.hasOwn(WEEKDAY_NUMBERS, name) ? WEEKDAY_NUMBERS[name] : WEEKDAY_NAMES.includes(name) ? WEEKDAY_NAMES.indexOf(name) : void 0;
     if (weekday === void 0) return null;
     days.add(weekday);
   }
@@ -221,6 +221,9 @@ function shouldFetchSchedule(input) {
 }
 
 // src/refresh-schedule.ts
+function effectiveDisplayedNowMs(input) {
+  return Math.max(input.tickedNowMs, Math.min(input.fetchedAtMs, input.wallNowMs));
+}
 function scheduleView(input) {
   return evaluateSchedule({
     body: input.body,
@@ -345,7 +348,11 @@ var mod = {
       return scheduleView({
         body: cache.body,
         fetchedAtMs: cache.fetchedAtMs,
-        nowMs: moment.getTime()
+        nowMs: effectiveDisplayedNowMs({
+          tickedNowMs: moment.getTime(),
+          fetchedAtMs: cache.fetchedAtMs,
+          wallNowMs: Date.now()
+        })
       });
     });
     let inFlight = false;
@@ -425,11 +432,5 @@ var mod = {
 };
 var tui_default = mod;
 export {
-  SCHEDULE_CACHE_KEY,
-  SCHEDULE_URL,
-  SIDEBAR_SLOT,
-  STATUS_SLOT,
-  SUPPORTED_OPENCODE_RANGE,
-  TICK_INTERVAL_MS,
   tui_default as default
 };
