@@ -1,11 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 
 import { evaluateSchedule, hasParseableSchedule, renderSidebarLine } from "../src/peak-line"
-
-/** Public Go model catalog carrying DeepSeek's structured price multipliers. */
-const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
+import { MODELS, inheritedWeekdayBody } from "./fixtures/catalog"
 
 /** A cache entry an hour old is comfortably fresh. */
 const FRESH_MS = 60 * 60 * 1000
@@ -204,9 +200,7 @@ describe("model catalog parse", () => {
 
   test("a weekday list naming an inherited object property renders unknown and is not parseable", () => {
     for (const name of ["constructor", "__proto__"]) {
-      const inherited = structuredClone(multiplier)
-      inherited.when.utc_days.in = [name]
-      const body = catalogWith(inherited)
+      const body = inheritedWeekdayBody(name)
       expect(lineAt(INSIDE_PEAK, body)).toBe("DeepSeek: unknown")
       expect(hasParseableSchedule(body)).toBe(false)
     }

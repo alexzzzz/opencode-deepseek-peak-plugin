@@ -1,18 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 
 import { MAX_CACHE_AGE_MS } from "../src/peak-line"
 import { RETRY_COOLDOWN_MS, cacheAgeMs, shouldFetchSchedule, type RefreshPolicyInput } from "../src/refresh-policy"
+import { MODELS, inheritedWeekdayBody } from "./fixtures/catalog"
 
-const MODELS = readFileSync(fileURLToPath(new URL("./fixtures/go-models.json", import.meta.url)), "utf8")
 const UNPARSEABLE_BODY = '{"data":[]}'
-
-function inheritedWeekdayBody(weekday: string): string {
-  const body = JSON.parse(MODELS)
-  body.data[0].cost.text.multipliers[0].when.utc_days.in = [weekday]
-  return JSON.stringify(body)
-}
 
 const NOW = Date.parse("2026-10-12T12:00:00Z")
 const BODY = MODELS
