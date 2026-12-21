@@ -142,6 +142,16 @@ export function evaluateSchedule(input: SidebarLineInput): ScheduleView {
   }
 }
 
+/**
+ * Whether the body carries a DeepSeek schedule the line seam can evaluate.
+ *
+ * Shared by the refresh policy and the refresh write gate so both ask the same
+ * question through the one parser the line uses.
+ */
+export function hasParseableSchedule(body: string | null): boolean {
+  return body !== null && parseSchedule(body) !== null
+}
+
 function parseSchedule(body: string): Schedule | null {
   try {
     return parseCatalogSchedule(JSON.parse(body))

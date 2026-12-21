@@ -8,9 +8,8 @@
  */
 import {
   evaluateSchedule,
-  renderSidebarLine,
+  hasParseableSchedule,
   SCHEDULE_URL,
-  UNKNOWN_LINE,
   type ScheduleView,
 } from "./peak-line.js"
 import { cacheAgeMs } from "./refresh-policy.js"
@@ -77,7 +76,7 @@ export async function refreshSchedule(input: ScheduleRefreshInput): Promise<void
   // catalog that no longer matches a DeepSeek multiplier is not a *verified*
   // schedule (durable storage holds the last verified schedule). Caching it
   // would mark an unverified body fresh for 24 h and show `unknown` all day.
-  if (renderSidebarLine({ body, now: new Date(input.nowMs()), cacheAgeMs: 0 }) === UNKNOWN_LINE) {
+  if (!hasParseableSchedule(body)) {
     throw new Error("opencode-deepseek-peak-plugin: catalog no longer carries a parseable DeepSeek peak multiplier.")
   }
 
