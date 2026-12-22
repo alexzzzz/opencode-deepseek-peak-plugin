@@ -4,7 +4,7 @@ Thanks for taking a look. These commands cover everything.
 
 ```sh
 bun install        # install dependencies
-bun run build      # bundle src/tui.tsx to dist/tui.js + dist/*.d.ts
+bun run build      # bundle src/tui.tsx and src/server.ts to dist/ + dist/*.d.ts
 bun test           # the fixture suite, no network
 bun run test:live  # the live contract test, fetches the public Go model catalog
 bunx tsc --noEmit  # typecheck against the installed @opencode/plugin types

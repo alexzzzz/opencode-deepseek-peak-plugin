@@ -22,7 +22,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 **Guard.** `setup` throws unless `context.app.version` satisfies `SUPPORTED_OPENCODE_RANGE` via `assertSupportedHost` in `src/version-guard.ts`. The host reads no plugin version field, so the check lives in code.
 
-**Wiring.** `src/tui.tsx` is thin by decision: durable cache, one shared schedule view, refresh through the pure policy (retry cooldown, single in-flight request, timeout, abort on cleanup), one 30-second tick, two slots, and the theme lookup that maps a tone to a colour. No host-boundary test seam exists.
+**Wiring.** `src/tui.tsx` is thin by decision: durable cache, one shared schedule view, refresh through the pure policy (retry cooldown, single in-flight request, timeout, abort on cleanup), one 30-second tick, two slots, and the theme lookup that maps a tone to a colour. No host-boundary test seam exists. `src/server.ts` is a no-op server entry: it exists only so the server lists the package for `/plugins` updates.
 
 **Build.** `dist/` is committed because `opencode plugin add github:...` installs straight from the repository, so a `src/` change and a `bun run build` belong in the same commit. The build then loads the bundle it just wrote, so an entry the host cannot evaluate fails the build instead of failing at startup. See [CONTRIBUTING.md](./CONTRIBUTING.md) for what the bundle keeps external.
 

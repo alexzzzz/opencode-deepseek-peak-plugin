@@ -10,7 +10,7 @@ The package lives in the private registry `https://npm.bunny-kingsnake.ts.net/`.
 opencode plugin add github:alexzzzz/opencode-deepseek-peak-plugin
 ```
 
-Or add the repository to the `plugins` array in `opencode.json` (or `opencode.jsonc`, or `cli.json`):
+Or add the repository to the `plugins` array in `opencode.json` (or `opencode.jsonc`):
 
 ```json
 {
@@ -24,7 +24,7 @@ Installing by package name from the registry:
 opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin
 ```
 
-This is a TUI plugin. When you install it through the package manager, the CLI loads it automatically; you do not hand-edit `~/.config/opencode/plugins/`.
+This is a TUI plugin with a no-op server entry. The server entry lets the server list the package, so `/plugins` can check and update the whole package; the TUI part still draws the line. When you install it through the package manager, the CLI loads it automatically; you do not hand-edit `~/.config/opencode/plugins/`.
 
 ## Configuration
 
