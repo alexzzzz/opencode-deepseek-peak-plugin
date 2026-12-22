@@ -3,34 +3,37 @@
 These steps need a real `opencode` TUI, so they cannot run in the test suite.
 Steps 1–6 were not run by an agent; run them by hand.
 
-## 1. Install the working copy locally
+## 1. Load the package or the working copy
 
-A bare path in the `plugins` array is not enough for a TUI-only package: the
-host expects a server entry next to the TUI entry, and this package ships
-`tui` only. What works is a two-file shim in the plugin directory, which
-re-exports the working copy so edits show up on the next restart.
+The package ships a no-op server entry beside the TUI entry. Install the published
+package with `opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin` (or keep
+`@alexzzzz/opencode-deepseek-peak-plugin@latest` in `opencode.jsonc`) and update it
+with `opencode plugin update`. To exercise uncommitted source without publishing, use
+a two-file shim in the plugin directory that re-exports the working copy, so edits
+show up on the next restart. Remove the registry entry while using the shim: both
+define the plugin id `deepseek-peak`, and the duplicate fails to load.
 
-Unix (`~/.config/opencode/plugins/dspeak/`):
+Unix (`~/.config/opencode/plugins/deepseek-peak/`):
 
 ```sh
-mkdir -p ~/.config/opencode/plugins/dspeak
+mkdir -p ~/.config/opencode/plugins/deepseek-peak
 ```
 
-`~/.config/opencode/plugins/dspeak/index.ts`:
+`~/.config/opencode/plugins/deepseek-peak/index.ts`:
 
 ```ts
 import { Plugin } from "@opencode/plugin"
 export default Plugin.define({ id: "deepseek-peak", async setup() {} })
 ```
 
-`~/.config/opencode/plugins/dspeak/tui.tsx`:
+`~/.config/opencode/plugins/deepseek-peak/tui.tsx`:
 
 ```tsx
 /** @jsxImportSource @opentui/solid */
 export { default } from "/absolute/path/to/opencode-deepseek-peak-plugin/src/tui.tsx"
 ```
 
-On Windows the same two files go under `C:\Users\<you>\.config\opencode\plugins\dspeak\`,
+On Windows the same two files go under `C:\Users\<you>\.config\opencode\plugins\deepseek-peak\`,
 with the checkout path in the re-export, for example:
 
 ```tsx
