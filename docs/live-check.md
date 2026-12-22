@@ -3,50 +3,19 @@
 These steps need a real `opencode` TUI, so they cannot run in the test suite.
 Steps 1–6 were not run by an agent; run them by hand.
 
-## 1. Load the package or the working copy
+## 1. Publish and install the package
 
-The package ships a no-op server entry beside the TUI entry. Install the published
-package with `opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin` (or keep
-`@alexzzzz/opencode-deepseek-peak-plugin@latest` in `opencode.jsonc`) and update it
-with `opencode plugin update`. To exercise uncommitted source without publishing, use
-a two-file shim in the plugin directory that re-exports the working copy, so edits
-show up on the next restart. Remove the registry entry while using the shim: both
-define the plugin id `deepseek-peak`, and the duplicate fails to load.
+Every change to the plugin is published and installed from the private npm registry.
+From the checkout run `bun run publish:registry`, then in OpenCode run
+`opencode plugin update @alexzzzz/opencode-deepseek-peak-plugin` and
+`opencode plugin check`; the package must show `(current)`. The package ships a no-op
+server entry beside the TUI entry, so the host lists it as a server package and serves
+its TUI part from the same cached package. Do not install a local copy or shim under
+`~/.config/opencode/plugins/`: it duplicates the plugin id `deepseek-peak` and one of
+the two fails to load.
 
-Unix (`~/.config/opencode/plugins/deepseek-peak/`):
-
-```sh
-mkdir -p ~/.config/opencode/plugins/deepseek-peak
-```
-
-`~/.config/opencode/plugins/deepseek-peak/index.ts`:
-
-```ts
-import { Plugin } from "@opencode/plugin"
-export default Plugin.define({ id: "deepseek-peak", async setup() {} })
-```
-
-`~/.config/opencode/plugins/deepseek-peak/tui.tsx`:
-
-```tsx
-/** @jsxImportSource @opentui/solid */
-export { default } from "/absolute/path/to/opencode-deepseek-peak-plugin/src/tui.tsx"
-```
-
-On Windows the same two files go under `C:\Users\<you>\.config\opencode\plugins\deepseek-peak\`,
-with the checkout path in the re-export, for example:
-
-```tsx
-/** @jsxImportSource @opentui/solid */
-export { default } from "G:/repos/opencode-plugins/opencode-deepseek-peak-plugin/src/tui.tsx"
-```
-
-Then restart `opencode`. Expected: it starts without a crash, and `bun test` in
-the checkout stays green.
-
-Note the single-line jsx pragma. A multi-line leading block comment makes Bun
-read the import source as `"@opentui/solid\n/jsx-dev-runtime"` and the module
-fails to load before `setup` runs.
+Restart `opencode`. Expected: it starts without a crash, and `bun test` in the checkout
+stays green.
 
 ## 2. Find the line
 

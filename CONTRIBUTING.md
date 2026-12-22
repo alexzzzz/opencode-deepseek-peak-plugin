@@ -10,8 +10,8 @@ bun run test:live  # the live contract test, fetches the public Go model catalog
 bunx tsc --noEmit  # typecheck against the installed @opencode/plugin types
 ```
 
-`dist/` is committed on purpose: `opencode plugin add github:...` installs straight
-from the repository, so the entry point has to exist without a build step.
+`dist/` is committed on purpose: the package entry points resolve to files in
+`dist/`, so the entry point has to exist without a build step.
 `bun run build` regenerates it, and `prepublishOnly` runs the same command before
 `npm publish`. The bundle keeps `@opencode/plugin`, `@opentui/*` and `solid-js`
 external, because the host supplies those and a second copy would break the

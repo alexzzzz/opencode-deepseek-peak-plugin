@@ -4,25 +4,15 @@ Shows whether DeepSeek is currently in a peak or off-peak rate window, and how l
 
 ## Install
 
-The package lives in the private registry `https://npm.bunny-kingsnake.ts.net/`. Install from the registry, or from the repository:
-
-```sh
-opencode plugin add github:alexzzzz/opencode-deepseek-peak-plugin
-```
-
-Or add the repository to the `plugins` array in `opencode.json` (or `opencode.jsonc`):
-
-```json
-{
-  "plugins": ["github:alexzzzz/opencode-deepseek-peak-plugin"]
-}
-```
-
-Installing by package name from the registry:
+The package lives in the private registry `https://npm.bunny-kingsnake.ts.net/`. Install from the registry:
 
 ```sh
 opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin
 ```
+
+Or keep `@alexzzzz/opencode-deepseek-peak-plugin@latest` in the `plugins` array of
+`~/.config/opencode/opencode.jsonc`. Update with
+`opencode plugin update @alexzzzz/opencode-deepseek-peak-plugin`.
 
 This is a TUI plugin with a no-op server entry. The server entry lets the server list the package, so `/plugins` can check and update the whole package; the TUI part still draws the line. When you install it through the package manager, the CLI loads it automatically; you do not hand-edit `~/.config/opencode/plugins/`.
 
@@ -111,6 +101,6 @@ WTFPL v2. See [LICENSE](./LICENSE).
 ## Troubleshooting
 
 - The line says `unknown`: confirm `https://opencode.ai/inference/go/v1/models` is reachable from the machine running opencode. The plugin writes nothing to the terminal, so check connectivity with `curl` or your browser. A cached entry older than 24 hours also renders `unknown`.
-- The sidebar line never appears, at any width: the plugin probably is not loaded. Follow step 1 of [docs/live-check.md](./docs/live-check.md), which explains how to load the published package or a working copy.
+- The sidebar line never appears, at any width: the plugin probably is not loaded. Follow step 1 of [docs/live-check.md](./docs/live-check.md), which explains how to publish and install the package from the registry.
 - Switching models does not change the state, because the DeepSeek models share one schedule.
 - The plugin does not name a specific model: the roster rotates, and the plugin follows the DeepSeek provider in the catalog.
