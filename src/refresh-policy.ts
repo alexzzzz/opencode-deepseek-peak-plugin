@@ -47,6 +47,11 @@ export interface RefreshPolicyInput {
  * schedule at the supplied moment. Missing, expired, future-dated, failed, or
  * unparseable caches are due unless a request is already in flight or the last
  * failed attempt is still inside the retry cooldown.
+ *
+ * A last failure timestamp in the future, from a backwards clock move or clock
+ * skew, means there is no active cooldown so the next tick can retry. Treating
+ * it as absent avoids clamping a negative elapsed time to zero, which would
+ * extend suppression by the cooldown once the clock catches up.
  */
 export function shouldFetchSchedule(input: RefreshPolicyInput): boolean {
   if (input.inFlight) return false
@@ -56,7 +61,11 @@ export function shouldFetchSchedule(input: RefreshPolicyInput): boolean {
     return false
   }
 
-  if (input.lastFailedAtMs !== null && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
+  if (
+    input.lastFailedAtMs !== null &&
+    input.nowMs >= input.lastFailedAtMs &&
+    input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS
+  ) {
     return false
   }
 
