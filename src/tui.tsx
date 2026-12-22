@@ -7,6 +7,7 @@
 // comment, Bun reads the import source as "@opentui/solid\n/jsx-dev-runtime"
 // and the module fails to load before setup ever runs.
 import { Show, onCleanup, onMount, createEffect, createMemo, createSignal } from "solid-js"
+import { createElement, spread } from "@opentui/solid"
 import type { Plugin } from "@opencode/plugin/tui"
 
 import {
@@ -20,6 +21,7 @@ import {
   scheduleView,
   type ScheduleCache,
 } from "./refresh-schedule.js"
+import { msUntilNextUtcMinuteBoundary } from "./tick-schedule.js"
 import { assertSupportedHost } from "./version-guard.js"
 
 /**
@@ -33,9 +35,6 @@ const STATUS_SLOT = "prompt.footer.status"
 
 /** Durable storage key holding the last verified catalog body. */
 const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2"
-
-/** How often the line is re-evaluated. */
-const TICK_INTERVAL_MS = 30_000
 
 /**
  * The durable cache entry is spelled `body: null` with `fetchedAtMs: 0` when
@@ -75,13 +74,28 @@ function toneColour(context: Plugin.Context, tone: LineTone) {
  * stay muted so the eye lands on the state and not on the decoration.
  */
 function PeakLine(props: { context: Plugin.Context; view: () => ScheduleView }) {
-  return (
-    <box flexDirection="row">
-      <text fg={props.context.theme.text.muted}>{props.view().prefix}</text>
-      <text fg={toneColour(props.context, props.view().tone)}>{props.view().state}</text>
-      <text fg={props.context.theme.text.muted}>{props.view().suffix}</text>
-    </box>
-  )
+  const prefix = createElement("text")
+  const state = createElement("text")
+  const suffix = createElement("text")
+  const row = createElement("box")
+
+  spread(prefix, () => ({
+    fg: props.context.theme.text.muted,
+    children: props.view().prefix,
+  }))
+  spread(state, () => ({
+    fg: toneColour(props.context, props.view().tone),
+    children: props.view().state,
+  }))
+  spread(suffix, () => ({
+    fg: props.context.theme.text.muted,
+    children: props.view().suffix,
+  }))
+  spread(row, () => ({
+    flexDirection: "row",
+    children: [prefix, state, suffix],
+  }))
+  return row
 }
 
 /**
@@ -106,7 +120,12 @@ function SidebarPeak(props: {
  * so resizing the terminal never changes the answer.
  */
 function StatusPeak(props: { context: Plugin.Context; view: () => ScheduleView }) {
-  return <text fg={toneColour(props.context, props.view().tone)}>●</text>
+  const dot = createElement("text")
+  spread(dot, () => ({
+    fg: toneColour(props.context, props.view().tone),
+    children: "●",
+  }))
+  return dot
 }
 
 const mod: Plugin.Definition = {
@@ -121,7 +140,8 @@ const mod: Plugin.Definition = {
 
     // The tick belongs to setup, not to the component, so it cannot outlive the
     // plugin however the slot is mounted, unmounted or re-rendered.
-    const [now, setNow] = createSignal(new Date())
+    const startedAt = new Date()
+    const [now, setNow] = createSignal(startedAt)
     // One view shared by the sidebar line and the footer dot. Only rendering
     // differs between the two displays.
     const view = createMemo(() => {
@@ -186,11 +206,18 @@ const mod: Plugin.Definition = {
         })
     }
 
-    const timer = setInterval(() => {
-      const moment = new Date()
-      setNow(moment)
-      maybeRefresh(moment.getTime())
-    }, TICK_INTERVAL_MS)
+    let boundaryTimer: ReturnType<typeof setTimeout> | undefined
+
+    function scheduleNextTick(nowMs: number): void {
+      boundaryTimer = setTimeout(() => {
+        const moment = new Date()
+        setNow(moment)
+        maybeRefresh(moment.getTime())
+        scheduleNextTick(moment.getTime())
+      }, msUntilNextUtcMinuteBoundary(nowMs))
+    }
+
+    scheduleNextTick(startedAt.getTime())
 
     const [sidebarMounted, setSidebarMounted] = createSignal<boolean | null>(null)
 
@@ -229,11 +256,11 @@ const mod: Plugin.Definition = {
 
     // A fresh entry renders on the first paint and never reaches the network.
     // A missing, expired, or future-dated entry starts one non-blocking fetch.
-    maybeRefresh(now().getTime())
+    maybeRefresh(startedAt.getTime())
 
     return () => {
       if (mountCheck !== undefined) clearTimeout(mountCheck)
-      clearInterval(timer)
+      if (boundaryTimer !== undefined) clearTimeout(boundaryTimer)
       lifetime.abort()
       releaseSidebarSlot()
       releaseStatusSlot()

@@ -10,6 +10,11 @@ bun run test:live  # the live contract test, fetches the public Go model catalog
 bunx tsc --noEmit  # typecheck against the installed @opencode/plugin types
 ```
 
+`bun test` runs `tests/solid-client-preload.ts` via `bunfig.toml` so bare
+`solid-js` imports use the client runtime the host supplies, not Bun's
+non-reactive server build. `tests/tui-boundary.test.ts` drives plugin `setup`
+under a fake clock and OpenTUI's test renderer offline.
+
 `dist/` is committed on purpose: the package entry points resolve to files in
 `dist/`, so the entry point has to exist without a build step.
 `bun run build` regenerates it, and `prepublishOnly` runs the same command before
@@ -32,12 +37,12 @@ in `src/peak-line.ts` returns the line a reader would see. Tests assert on that
 string, and on the colour that goes with it, never on internal objects or call
 order. Keep it that way when you change line behaviour: add a case to
 `tests/peak-line.test.ts` that fails before your change and passes after it.
-The refresh policy (`src/refresh-policy.ts`), version guard
-(`src/version-guard.ts`) and publish version selection
-(`scripts/publish-version.mjs`) have their own pure table-driven tests.
-`src/refresh-schedule.ts` holds the refresh write gate and the immediate
-repaint after a successful write; its tests inject fetch, cache update, clock
-and displayed-moment inputs, so they need no network or host.
+The refresh policy (`src/refresh-policy.ts`), tick schedule
+(`src/tick-schedule.ts`), version guard (`src/version-guard.ts`) and publish
+version selection (`scripts/publish-version.mjs`) have their own pure
+table-driven tests. `src/refresh-schedule.ts` holds the refresh write gate and
+the immediate repaint after a successful write; its tests inject fetch, cache
+update, clock and displayed-moment inputs, so they need no network or host.
 
 `evaluateSchedule()` is the same evaluation, returning the line plus the pieces
 the wiring needs — the prefix, the state word, the duration, and the tone that
@@ -48,10 +53,13 @@ The current time is a parameter of the seam, never an internal clock call. That
 is what keeps every test deterministic and identical on Windows, macOS and Linux.
 
 `src/tui.tsx` is wiring only: storage, one shared schedule view, refresh through
-the pure policy, one 30-second tick, two slots, a mount detector that decides
-whether the sidebar line or the footer dot is shown, and the theme lookup that
-maps a tone to a colour. No host-boundary test seam exists by decision; the live
-check is written down in `docs/live-check.md` instead.
+the pure policy, one UTC-minute-boundary timer that reschedules from each tick,
+two slots, a mount detector that decides whether the sidebar line or the footer
+dot is shown, and the theme lookup that maps a tone to a colour. The slot line
+and dot bind the shared view reactively, so a boundary tick repaints them.
+`tests/tui-boundary.test.ts` runs `setup` offline under a fake clock with
+OpenTUI's test renderer; the remaining live check is written down in
+`docs/live-check.md` instead.
 
 ## Live contract test
 
