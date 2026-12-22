@@ -37,6 +37,21 @@ function readPackage() {
   }
 }
 
+function normalizePackagedPath(entry) {
+  return entry.replace(/^\.\//, "").replace(/\/+$/, "")
+}
+
+function isPackagedPath(file, packagedPaths) {
+  return packagedPaths.some((entry) => file === entry || file.startsWith(`${entry}/`))
+}
+
+function untrackedFiles() {
+  const result = git(["ls-files", "--others", "--exclude-standard", "-z"])
+  if (result.error) fail(`git ls-files failed: ${result.error.message}`)
+  if (result.status !== 0) fail(result.stderr.trim() || `git ls-files exited with ${result.status}`)
+  return result.stdout.split("\0").filter(Boolean)
+}
+
 const input = readFileSync(0, "utf8")
 const mainUpdates = input
   .split(/\r?\n/)
@@ -65,6 +80,22 @@ if (!existsSync(packageJsonPath) || !existsSync(publishScript)) {
 
 let pkg = readPackage()
 const name = pkg.name ?? "package"
+const packagedPaths = [
+  "package.json",
+  ...(Array.isArray(pkg.files) ? pkg.files.map(String) : []),
+]
+  .filter((entry) => entry !== "" && !entry.startsWith("!"))
+  .map(normalizePackagedPath)
+  .filter(Boolean)
+const untrackedPackaged = untrackedFiles().filter((file) => isPackagedPath(file, packagedPaths))
+if (untrackedPackaged.length > 0) {
+  fail(
+    `Untracked files under packaged paths would be published but are not in the pushed commit:\n${untrackedPackaged
+      .map((file) => `  ${file}`)
+      .join("\n")}\nAdd them to the commit or remove them before pushing main.`,
+  )
+}
+
 const gitDir = runGit(["rev-parse", "--absolute-git-dir"])
 const markerPath = path.join(gitDir, "pre-push-published-head")
 
