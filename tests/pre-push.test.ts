@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test"
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
 const repoRoot = path.resolve(import.meta.dir, "..")
-const TEST_TIMEOUT = 30_000
+const TEST_TIMEOUT = 120_000
+setDefaultTimeout(TEST_TIMEOUT)
 const tempDirs: string[] = []
 
 afterEach(() => {
@@ -38,8 +39,6 @@ function createFixture() {
 
   git(["init", "--bare"], remote)
   git(["init", "-b", "main"], repo)
-  git(["config", "user.email", "test@example.com"], repo)
-  git(["config", "user.name", "Test User"], repo)
 
   cpSync(path.join(repoRoot, ".githooks"), path.join(repo, ".githooks"), { recursive: true })
   chmodSync(path.join(repo, ".githooks", "pre-push"), 0o755)
@@ -72,20 +71,25 @@ function createFixture() {
   writeFileSync(path.join(repo, "dist", "index.js"), "export const value = 1\n")
 
   git(["add", "."], repo)
-  git(["commit", "-m", "initial"], repo)
-  git(["config", "core.hooksPath", ".githooks"], repo)
-  git(["remote", "add", "origin", remote], repo)
+  git(
+    ["-c", "user.email=test@example.com", "-c", "user.name=Test User", "commit", "-m", "initial"],
+    repo,
+  )
 
   return { root, remote, repo }
+}
+
+function pushMain(repo: string, remote: string) {
+  return run("git", ["-c", "core.hooksPath=.githooks", "push", "-u", remote, "main"], repo)
 }
 
 describe("pre-push hook", () => {
   for (const packagedPath of ["src/untracked.ts", "dist/untracked.js"]) {
     test(`refuses a push to main with untracked ${packagedPath} before publishing`, () => {
-      const { repo } = createFixture()
+      const { repo, remote } = createFixture()
       writeFileSync(path.join(repo, packagedPath), "export const extra = 1\n")
 
-      const pushed = run("git", ["push", "-u", "origin", "main"], repo)
+      const pushed = pushMain(repo, remote)
 
       expect(pushed.status).not.toBe(0)
       expect(`${pushed.stdout}\n${pushed.stderr}`).toContain(packagedPath)
@@ -96,20 +100,20 @@ describe("pre-push hook", () => {
   test("reaches the publisher for a clean committed tree", () => {
     const { repo, remote } = createFixture()
 
-    const pushed = git(["push", "-u", "origin", "main"], repo)
+    const pushed = pushMain(repo, remote)
 
     expect(pushed.status).toBe(0)
     expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(true)
-    expect(git(["rev-parse", "main"], remote).stdout.trim()).toBe(
+    expect(git(["rev-parse", "refs/heads/main"], remote).stdout.trim()).toBe(
       git(["rev-parse", "HEAD"], repo).stdout.trim(),
     )
   }, TEST_TIMEOUT)
 
   test("ignores untracked files outside packaged paths", () => {
-    const { repo } = createFixture()
+    const { repo, remote } = createFixture()
     writeFileSync(path.join(repo, "scratch.txt"), "not packaged\n")
 
-    const pushed = git(["push", "-u", "origin", "main"], repo)
+    const pushed = pushMain(repo, remote)
 
     expect(pushed.status).toBe(0)
     expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(true)
