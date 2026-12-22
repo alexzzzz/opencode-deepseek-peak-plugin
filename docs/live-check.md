@@ -6,7 +6,9 @@ Steps 1–6 were not run by an agent; run them by hand.
 ## 1. Publish and install the package
 
 Every change to the plugin is published and installed from the private npm registry.
-From the checkout run `bun run publish:registry`, then in OpenCode run
+From the checkout commit the change and push `main`; the pre-push hook runs
+`bun run publish:registry` and, when the version is already published, commits
+`chore: release <version>` so run `git push` once more. Then in OpenCode run
 `opencode plugin update @alexzzzz/opencode-deepseek-peak-plugin` and
 `opencode plugin check`; the package must show `(current)`. The package ships a no-op
 server entry beside the TUI entry, so the host lists it as a server package and serves
