@@ -110,7 +110,7 @@ export async function refreshSchedule(input: ScheduleRefreshInput): Promise<void
 
   // The stored timestamp is "now", so a displayed moment from before the fetch
   // would evaluate the fresh entry as future-dated and render `unknown` until
-  // the next 30-second tick. Advance it to a current moment at or after the
+  // the next boundary tick. Advance it to a current moment at or after the
   // stored timestamp and the shared view repaints from the real schedule.
   input.setDisplayedNowMs(Math.max(fetchedAtMs, input.nowMs()))
 }

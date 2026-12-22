@@ -2,6 +2,7 @@
 
 // src/tui.tsx
 import { Show, onCleanup, onMount, createMemo, createSignal } from "solid-js";
+import { createElement, spread } from "@opentui/solid";
 
 // src/peak-line.ts
 var UNKNOWN_LINE = "DeepSeek: unknown";
@@ -251,6 +252,13 @@ async function refreshSchedule(input) {
   input.setDisplayedNowMs(Math.max(fetchedAtMs, input.nowMs()));
 }
 
+// src/tick-schedule.ts
+var MINUTE_MS2 = 6e4;
+function msUntilNextUtcMinuteBoundary(nowMs) {
+  const elapsedInMinute = (nowMs % MINUTE_MS2 + MINUTE_MS2) % MINUTE_MS2;
+  return MINUTE_MS2 - elapsedInMinute;
+}
+
 // src/version-guard.ts
 var MIN_SUPPORTED_OPENCODE_VERSION = [2, 0, 0];
 var EXCLUSIVE_UPPER_OPENCODE_VERSION = [3, 0, 0];
@@ -298,11 +306,10 @@ function assertSupportedHost(version) {
 }
 
 // src/tui.tsx
-import { jsx, jsxs } from "@opentui/solid/jsx-runtime";
+import { jsx } from "@opentui/solid/jsx-runtime";
 var SIDEBAR_SLOT = "sidebar.content";
 var STATUS_SLOT = "prompt.footer.status";
 var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2";
-var TICK_INTERVAL_MS = 3e4;
 var NO_ENTRY = { body: null, fetchedAtMs: 0 };
 var PEAK_COLOUR = "#f76ecb";
 function toneColour(context, tone) {
@@ -321,11 +328,27 @@ function toneColour(context, tone) {
   }
 }
 function PeakLine(props) {
-  return /* @__PURE__ */ jsxs("box", { flexDirection: "row", children: [
-    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: props.view().prefix }),
-    /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, props.view().tone), children: props.view().state }),
-    /* @__PURE__ */ jsx("text", { fg: props.context.theme.text.muted, children: props.view().suffix })
-  ] });
+  const prefix = createElement("text");
+  const state = createElement("text");
+  const suffix = createElement("text");
+  const row = createElement("box");
+  spread(prefix, () => ({
+    fg: props.context.theme.text.muted,
+    children: props.view().prefix
+  }));
+  spread(state, () => ({
+    fg: toneColour(props.context, props.view().tone),
+    children: props.view().state
+  }));
+  spread(suffix, () => ({
+    fg: props.context.theme.text.muted,
+    children: props.view().suffix
+  }));
+  spread(row, () => ({
+    flexDirection: "row",
+    children: [prefix, state, suffix]
+  }));
+  return row;
 }
 function SidebarPeak(props) {
   onMount(() => props.onMounted());
@@ -333,7 +356,12 @@ function SidebarPeak(props) {
   return /* @__PURE__ */ jsx(PeakLine, { context: props.context, view: props.view });
 }
 function StatusPeak(props) {
-  return /* @__PURE__ */ jsx("text", { fg: toneColour(props.context, props.view().tone), children: "\u25CF" });
+  const dot = createElement("text");
+  spread(dot, () => ({
+    fg: toneColour(props.context, props.view().tone),
+    children: "\u25CF"
+  }));
+  return dot;
 }
 var mod = {
   id: "deepseek-peak.tui",
@@ -342,7 +370,8 @@ var mod = {
     const [cache, updateCache] = context.storage.store(SCHEDULE_CACHE_KEY, {
       initial: NO_ENTRY
     });
-    const [now, setNow] = createSignal(/* @__PURE__ */ new Date());
+    const startedAt = /* @__PURE__ */ new Date();
+    const [now, setNow] = createSignal(startedAt);
     const view = createMemo(() => {
       const moment = now();
       return scheduleView({
@@ -390,11 +419,16 @@ var mod = {
         inFlight = false;
       });
     }
-    const timer = setInterval(() => {
-      const moment = /* @__PURE__ */ new Date();
-      setNow(moment);
-      maybeRefresh(moment.getTime());
-    }, TICK_INTERVAL_MS);
+    let boundaryTimer;
+    function scheduleNextTick(nowMs) {
+      boundaryTimer = setTimeout(() => {
+        const moment = /* @__PURE__ */ new Date();
+        setNow(moment);
+        maybeRefresh(moment.getTime());
+        scheduleNextTick(moment.getTime());
+      }, msUntilNextUtcMinuteBoundary(nowMs));
+    }
+    scheduleNextTick(startedAt.getTime());
     const [sidebarMounted, setSidebarMounted] = createSignal(null);
     let mountCheck;
     mountCheck = setTimeout(() => {
@@ -420,10 +454,10 @@ var mod = {
       append: STATUS_SLOT,
       render: () => /* @__PURE__ */ jsx(Show, { when: sidebarMounted() === false, children: /* @__PURE__ */ jsx(StatusPeak, { context, view }) })
     });
-    maybeRefresh(now().getTime());
+    maybeRefresh(startedAt.getTime());
     return () => {
       if (mountCheck !== void 0) clearTimeout(mountCheck);
-      clearInterval(timer);
+      if (boundaryTimer !== void 0) clearTimeout(boundaryTimer);
       lifetime.abort();
       releaseSidebarSlot();
       releaseStatusSlot();

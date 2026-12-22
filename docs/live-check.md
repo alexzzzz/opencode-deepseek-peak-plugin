@@ -72,14 +72,14 @@ Expected: the second start shows a single line only; no duplicate timers. Re-run
 
 Two-instance scenario: delete or age the durable cache entry so it is absent or
 expired, then start two `opencode` instances side by side. Let one instance
-refresh the schedule while the other stays on its own 30-second tick.
+refresh the schedule while the other stays on its own boundary tick.
 
 Expected: the instance that refreshed shows the real `peak` or `off-peak` line,
 and the other instance shows the same real line as soon as it receives the
-shared cache update, never `unknown`, without waiting for its next tick.
+shared cache update, never `unknown`, without waiting for its next boundary tick.
 
 Failure: the instance that did not fetch flashes `unknown` until its next
-30-second tick.
+boundary tick.
 
 ## 6. Outage sub-test
 
