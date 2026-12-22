@@ -76,6 +76,39 @@ describe("refresh policy", () => {
       true,
     ],
     [
+      "a failed attempt at the current time suppresses retry",
+      input({ body: null, fetchedAtMs: 0, lastFailedAtMs: NOW }),
+      false,
+    ],
+    [
+      "a failed attempt one hour in the future does not suppress retry",
+      input({ body: null, fetchedAtMs: 0, lastFailedAtMs: NOW + 60 * 60 * 1000 }),
+      true,
+    ],
+    [
+      "a failed attempt one millisecond in the future does not suppress retry",
+      input({ body: null, fetchedAtMs: 0, lastFailedAtMs: NOW + 1 }),
+      true,
+    ],
+    [
+      "a fresh unparseable cache with a future failed attempt is due",
+      input({ body: UNPARSEABLE_BODY, lastFailedAtMs: NOW + 60 * 60 * 1000 }),
+      true,
+    ],
+    [
+      "a future failed attempt with an expired cache is due",
+      input({
+        fetchedAtMs: NOW - MAX_CACHE_AGE_MS - 1,
+        lastFailedAtMs: NOW + 60 * 60 * 1000,
+      }),
+      true,
+    ],
+    [
+      "a fresh cache suppresses fetch regardless of a future failed attempt",
+      input({ fetchedAtMs: NOW - 60_000, lastFailedAtMs: NOW + 60 * 60 * 1000 }),
+      false,
+    ],
+    [
       "a success clears the failure state so fresh cache suppresses fetch",
       input({ fetchedAtMs: NOW - 60_000, lastFailedAtMs: null }),
       false,

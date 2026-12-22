@@ -214,7 +214,7 @@ function shouldFetchSchedule(input) {
   if (ageMs !== null && ageMs <= MAX_CACHE_AGE_MS && hasParseableSchedule(input.body)) {
     return false;
   }
-  if (input.lastFailedAtMs !== null && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
+  if (input.lastFailedAtMs !== null && input.nowMs >= input.lastFailedAtMs && input.nowMs - input.lastFailedAtMs < RETRY_COOLDOWN_MS) {
     return false;
   }
   return true;
