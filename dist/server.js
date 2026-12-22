@@ -3,7 +3,7 @@
 // src/server.ts
 import { Plugin } from "@opencode/plugin";
 var server_default = Plugin.define({
-  id: "deepseek-peak.server",
+  id: "deepseek-peak",
   setup() {
   }
 });
