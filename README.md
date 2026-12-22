@@ -80,7 +80,7 @@ The rates are read from the structured price multipliers for DeepSeek in [OpenCo
 
 If the schedule could not be confirmed — a catalog fetch failure, a missing DeepSeek multiplier, or a cached entry older than 24 hours or timestamped in the future — the line says `unknown`, never a stale figure.
 
-A fresh cache renders immediately without a network request, so opencode starts instantly and restarting repeatedly does not re-fetch. In a long-running session the plugin refreshes an expired or unusable cache automatically. Only one request runs at a time, a request times out after 15 seconds, and a failed fetch is retried at most every five minutes.
+A fresh cache renders immediately without a network request, so opencode starts instantly and restarting repeatedly does not re-fetch. In a long-running session the plugin refreshes an expired or unusable cache automatically. Only one request runs at a time, a request times out after 15 seconds, and a failed fetch is retried at most every five minutes; if a recorded failure time is in the future after a backwards clock correction, no cooldown starts and the next refresh tick retries.
 
 ## Supported opencode versions
 

@@ -91,8 +91,8 @@ describe("refresh policy", () => {
       true,
     ],
     [
-      "a future failed attempt with an absent cache is due",
-      input({ body: null, fetchedAtMs: 0, lastFailedAtMs: NOW + 60 * 60 * 1000 }),
+      "a fresh unparseable cache with a future failed attempt is due",
+      input({ body: UNPARSEABLE_BODY, lastFailedAtMs: NOW + 60 * 60 * 1000 }),
       true,
     ],
     [
