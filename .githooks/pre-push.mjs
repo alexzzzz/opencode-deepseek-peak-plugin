@@ -5,6 +5,11 @@
 // This hook runs that script, commits the bump as `chore: release <version>`,
 // and asks for one more `git push` so the release commit is included. A marker
 // in the git directory makes that second push skip the publish step.
+//
+// Before publishing, the hook refuses untracked files that `npm pack` would
+// include but the pushed commit lacks, including gitignored files under the
+// manifest's `files` paths. Gitignored files under `publishGenerated` paths are
+// allowed because the publish check rebuilds those generated outputs.
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import path from "node:path"
@@ -12,6 +17,9 @@ import process from "node:process"
 
 const cwd = process.cwd()
 const ZERO_SHA = /^0+$/
+const ALWAYS_IGNORED = ["node_modules", ".git"]
+const SEARCH_EXCLUDES = ["node_modules", ".git", ".worktrees", ".temp"]
+const ignoreRuleCache = new Map()
 
 function fail(message) {
   console.error(`[pre-push] ${message}`)
@@ -37,16 +45,14 @@ function readPackage() {
   }
 }
 
-function normalizePackagedPath(entry) {
-  return entry.replace(/^\.\//, "").replace(/\/+$/, "")
-}
-
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+function normalizePattern(entry) {
+  const trimmed = entry.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/^\/+/, "")
+  const stripped = trimmed.replace(/\/+$/, "")
+  return stripped === "" ? "." : stripped
 }
 
 function hasGlobMagic(pattern) {
-  return /[*?[{]/.test(pattern)
+  return /[*?[{[\]]/.test(pattern)
 }
 
 function expandBraces(pattern) {
@@ -115,13 +121,14 @@ function globSource(pattern) {
         index += match[0].length - 1
       }
     } else {
-      source += escapeRegExp(char)
+      source += char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     }
   }
   return source
 }
 
 function createPathMatcher(entry) {
+  if (entry === ".") return () => true
   if (!hasGlobMagic(entry)) {
     return (file) => file === entry || file.startsWith(`${entry}/`)
   }
@@ -138,55 +145,188 @@ function createPathMatcher(entry) {
 }
 
 function packagedRules(pkg) {
-  const entries = ["package.json", ...(Array.isArray(pkg.files) ? pkg.files.map(String) : [])]
+  const entries = Array.isArray(pkg.files) ? pkg.files.filter((entry) => typeof entry === "string") : []
   const rules = []
   for (const raw of entries) {
     const entry = raw.trim()
     if (entry === "") continue
     const negated = entry.startsWith("!")
-    const pattern = normalizePackagedPath(negated ? entry.slice(1) : entry)
+    const pattern = normalizePattern(negated ? entry.slice(1) : entry)
     if (pattern === "") continue
     rules.push({ negated, pattern, matches: createPathMatcher(pattern) })
   }
   return rules
 }
 
-function isPackagedPath(file, rules) {
-  if (file === "package.json") return true
-  if (rules.some((rule) => rule.negated && rule.matches(file))) return false
-  return rules.some((rule) => !rule.negated && rule.matches(file))
+function alwaysPackedSpecs(pkg) {
+  const specs = ["package.json", "README*", "LICENSE*", "LICENCE*"]
+  const addTarget = (value) => {
+    if (typeof value === "string" && value.trim() !== "") specs.push(normalizePattern(value))
+  }
+  addTarget(pkg.main)
+  if (typeof pkg.bin === "string") addTarget(pkg.bin)
+  else if (pkg.bin && typeof pkg.bin === "object") {
+    for (const value of Object.values(pkg.bin)) addTarget(value)
+  }
+  return [...new Set(specs)]
 }
 
-function packagedSearchPaths(rules) {
-  const roots = new Set(["package.json"])
+function matchesFilesRules(file, rules) {
+  let included = false
   for (const rule of rules) {
-    if (rule.negated) continue
-    const magic = rule.pattern.search(/[*?[{]/)
-    if (magic === -1) {
-      roots.add(rule.pattern)
-      continue
-    }
-    const literal = rule.pattern.slice(0, magic)
-    const slash = literal.lastIndexOf("/")
-    roots.add(slash === -1 ? "." : literal.slice(0, slash) || ".")
+    if (rule.matches(file)) included = !rule.negated
   }
+  return included
+}
+
+function isPackagedPath(file, pkg, rules, alwaysMatchers) {
+  if (file === "package.json") return true
+  if (alwaysMatchers.some((matches) => matches(file))) return true
+  if (!Array.isArray(pkg.files)) return true
+  return matchesFilesRules(file, rules)
+}
+
+function staticRoot(pattern) {
+  if (!hasGlobMagic(pattern)) return pattern
+  const prefix = pattern.slice(0, pattern.search(/[*?[{[\]]/))
+  if (prefix === "") return "."
+  const slash = prefix.lastIndexOf("/")
+  return slash === -1 ? "." : prefix.slice(0, slash) || "."
+}
+
+function searchRoots(pkg, rules) {
+  const roots = new Set()
+  for (const rule of rules) {
+    if (!rule.negated) roots.add(staticRoot(rule.pattern))
+  }
+  for (const spec of alwaysPackedSpecs(pkg)) roots.add(staticRoot(spec))
+  if (roots.size === 0) roots.add(".")
   return [...roots]
 }
 
-function untrackedFiles(rules) {
-  const roots = packagedSearchPaths(rules)
-  const files = new Set()
-  // npm's `files` whitelist overrides .gitignore, so ignored files under
-  // packaged paths can still be packed; list both sets within those roots.
-  for (const extraArgs of [["--exclude-standard"], ["--ignored", "--exclude-standard"]]) {
-    const result = git(["ls-files", "--others", ...extraArgs, "-z", "--", ...roots])
-    if (result.error) fail(`git ls-files failed: ${result.error.message}`)
-    if (result.status !== 0) fail(result.stderr.trim() || `git ls-files exited with ${result.status}`)
-    for (const file of result.stdout.split("\0")) {
-      if (file !== "") files.add(file)
+function pathspecs(roots) {
+  const specs = roots.map((root) => (root === "." ? "." : `:(literal)${root}`))
+  if (roots.includes(".")) {
+    for (const dir of SEARCH_EXCLUDES) specs.push(`:(exclude)${dir}`)
+  }
+  return specs
+}
+
+function listUntracked(args, roots) {
+  const output = runGit(["ls-files", "--others", "-z", ...args, "--", ...pathspecs(roots)])
+  return output.split("\0").filter(Boolean)
+}
+
+function globToRegex(pattern) {
+  let out = ""
+  for (let index = 0; index < pattern.length; index += 1) {
+    const char = pattern[index]
+    if (char === "*") {
+      if (pattern[index + 1] === "*") {
+        if (pattern[index + 2] === "/") {
+          out += "(?:.*/)?"
+          index += 2
+        } else {
+          out += ".*"
+          index += 1
+        }
+      } else {
+        out += "[^/]*"
+      }
+    } else if (char === "?") {
+      out += "[^/]"
+    } else {
+      out += char.replace(/[.+^${}()|[\]\\]/g, "\\$&")
     }
   }
-  return [...files]
+  return out
+}
+
+function parseIgnoreRule(rawLine) {
+  let line = rawLine.replace(/\r$/, "")
+  if (line.trim() === "" || line.startsWith("#")) return null
+  if (line.startsWith("\\#") || line.startsWith("\\!")) line = line.slice(1)
+  let negated = false
+  if (line.startsWith("!")) {
+    negated = true
+    line = line.slice(1)
+  }
+  line = line.replace(/\s+$/, "")
+  if (line === "") return null
+  const directoryOnly = line.endsWith("/")
+  if (directoryOnly) line = line.slice(0, -1)
+  const anchored = line.startsWith("/") || line.includes("/")
+  if (line.startsWith("/")) line = line.slice(1)
+  if (line === "") return null
+  const prefix = anchored ? "^" : "(?:^|/)"
+  const suffix = directoryOnly ? "/" : "(?:$|/)"
+  return { negated, regex: new RegExp(`${prefix}${globToRegex(line)}${suffix}`) }
+}
+
+function ignoreRulesFor(directory) {
+  if (!ignoreRuleCache.has(directory)) {
+    const npmignore = path.join(directory, ".npmignore")
+    const gitignore = path.join(directory, ".gitignore")
+    const ignoreFile = existsSync(npmignore) ? npmignore : existsSync(gitignore) ? gitignore : null
+    const rules = ignoreFile
+      ? readFileSync(ignoreFile, "utf8").split(/\r?\n/).map(parseIgnoreRule).filter(Boolean)
+      : []
+    ignoreRuleCache.set(directory, rules)
+  }
+  return ignoreRuleCache.get(directory)
+}
+
+function isExcludedByNpmIgnore(relativePath, filesSpecified) {
+  if (ALWAYS_IGNORED.some((dir) => relativePath === dir || relativePath.startsWith(`${dir}/`))) {
+    return true
+  }
+  const checks = []
+  if (!filesSpecified) {
+    checks.push({ directory: cwd, relative: relativePath })
+  }
+  let prefix = ""
+  for (const directory of relativePath.split("/").slice(0, -1)) {
+    prefix = prefix ? `${prefix}/${directory}` : directory
+    checks.push({
+      directory: path.join(cwd, prefix),
+      relative: relativePath.slice(prefix.length + 1),
+    })
+  }
+  let ignored = false
+  for (const check of checks) {
+    for (const rule of ignoreRulesFor(check.directory)) {
+      if (rule.regex.test(check.relative)) ignored = !rule.negated
+    }
+  }
+  return ignored
+}
+
+function untrackedPackagedFiles(pkg) {
+  const filesSpecified = Array.isArray(pkg.files)
+  const rules = packagedRules(pkg)
+  const alwaysMatchers = alwaysPackedSpecs(pkg).map(createPathMatcher)
+  const roots = searchRoots(pkg, rules)
+  const normal = listUntracked(["--exclude-standard"], roots)
+  const ignored = listUntracked(["--ignored", "--exclude-standard"], roots)
+  const ignoredSet = new Set(ignored)
+  const candidates = new Set(normal)
+  if (filesSpecified) {
+    for (const file of ignored) candidates.add(file)
+  } else if (existsSync(path.join(cwd, ".npmignore"))) {
+    for (const file of ignored) candidates.add(file)
+  }
+  const generated = Array.isArray(pkg.publishGenerated)
+    ? pkg.publishGenerated
+        .filter((entry) => typeof entry === "string")
+        .map(normalizePattern)
+        .filter((entry) => entry !== ".")
+    : []
+  const isGenerated = (file) => generated.some((entry) => file === entry || file.startsWith(`${entry}/`))
+  return [...candidates]
+    .filter((file) => isPackagedPath(file, pkg, rules, alwaysMatchers))
+    .filter((file) => !isExcludedByNpmIgnore(file, filesSpecified))
+    .filter((file) => !(ignoredSet.has(file) && isGenerated(file)))
+    .sort()
 }
 
 const input = readFileSync(0, "utf8")
@@ -217,16 +357,6 @@ if (!existsSync(packageJsonPath) || !existsSync(publishScript)) {
 
 let pkg = readPackage()
 const name = pkg.name ?? "package"
-const rules = packagedRules(pkg)
-const untrackedPackaged = untrackedFiles(rules).filter((file) => isPackagedPath(file, rules))
-if (untrackedPackaged.length > 0) {
-  fail(
-    `Untracked files under packaged paths would be published but are not in the pushed commit:\n${untrackedPackaged
-      .map((file) => `  ${file}`)
-      .join("\n")}\nAdd them to the commit or remove them before pushing main.`,
-  )
-}
-
 const gitDir = runGit(["rev-parse", "--absolute-git-dir"])
 const markerPath = path.join(gitDir, "pre-push-published-head")
 
@@ -238,6 +368,15 @@ if (existsSync(markerPath) && readFileSync(markerPath, "utf8").trim() === head) 
 const dirty = runGit(["status", "--porcelain", "--untracked-files=no"])
 if (dirty !== "") {
   fail("Working tree has uncommitted tracked changes. Commit or stash them before pushing main so the published package matches the commit.")
+}
+
+const untracked = untrackedPackagedFiles(pkg)
+if (untracked.length > 0) {
+  fail(
+    `Refusing to publish: untracked packaged files are absent from the pushed commit:\n${untracked
+      .map((file) => `  ${file}`)
+      .join("\n")}\nAdd or remove them before pushing main so the published package matches the commit.`,
+  )
 }
 
 console.log(`[pre-push] Publishing ${name}@${pkg.version} before pushing main...`)

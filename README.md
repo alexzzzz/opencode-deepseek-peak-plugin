@@ -12,7 +12,7 @@ opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin
 
 Or keep `@alexzzzz/opencode-deepseek-peak-plugin@latest` in the `plugins` array of
 `~/.config/opencode/opencode.jsonc`. Update with
-`opencode plugin update @alexzzzz/opencode-deepseek-peak-plugin`.
+`opencode plugin update deepseek-peak`.
 
 This is a TUI plugin with a no-op server entry. The server entry lets the server list the package, so `/plugins` can check and update the whole package; the TUI part still draws the line. When you install it through the package manager, the CLI loads it automatically; you do not hand-edit `~/.config/opencode/plugins/`.
 
