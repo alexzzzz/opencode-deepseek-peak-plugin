@@ -2,16 +2,13 @@ import { afterEach, describe, expect, jest, test } from "bun:test"
 import type { Plugin } from "@opencode/plugin/tui"
 import type { JSX } from "solid-js"
 
+import { SIDEBAR_SLOT, STATUS_SLOT } from "../src/slots"
+import type { CatalogResponse, ScheduleCache } from "../src/refresh-schedule"
 import { MODELS } from "./fixtures/catalog"
 
 const { createSignal } = await import("solid-js")
 const { testRender } = await import("@opentui/solid")
 const { default: mod } = await import("../src/tui")
-
-interface ScheduleCache {
-  body: string | null
-  fetchedAtMs: number
-}
 
 interface RenderedClaim {
   readonly append: string
@@ -21,12 +18,6 @@ interface RenderedClaim {
 interface FetchCall {
   readonly url: string
   readonly signal: AbortSignal
-}
-
-interface CatalogResponse {
-  readonly ok: boolean
-  readonly status: number
-  text(): Promise<string>
 }
 
 const THEME = {
@@ -62,6 +53,16 @@ function catalogResponse(status: number, body: string): CatalogResponse {
     status,
     text: async () => body,
   }
+}
+
+function hangingFetch(_url: string, init: { signal: AbortSignal }): Promise<CatalogResponse> {
+  return new Promise<CatalogResponse>((_resolve, reject) => {
+    init.signal.addEventListener(
+      "abort",
+      () => reject(new DOMException("aborted", "AbortError")),
+      { once: true },
+    )
+  })
 }
 
 function toHex(fg: { toInts(): readonly number[] }): string {
@@ -159,7 +160,7 @@ function startPlugin(options: StartPluginOptions) {
 }
 
 async function renderSidebar(claims: readonly RenderedClaim[]) {
-  const claim = claims.find((candidate) => candidate.append === "sidebar.content")
+  const claim = claims.find((candidate) => candidate.append === SIDEBAR_SLOT)
   if (claim === undefined) throw new Error("sidebar slot claim was not registered")
   const setup = await testRender(() => claim.render({ sessionID: "test" }), { width: 40, height: 3 })
   disposers.push(() => setup.dispose())
@@ -172,7 +173,7 @@ async function renderSidebar(claims: readonly RenderedClaim[]) {
     const match = /^DeepSeek: (peak|off-peak|unknown)/.exec(line)
     if (match === null) throw new Error(`no state word in rendered line: ${JSON.stringify(line)}`)
     const state = match[1]!
-    const stateStart = "DeepSeek: ".length
+    const stateStart = lineText.indexOf(state)
     let offset = 0
     let toneSpan = spans[0]!
     for (const span of spans) {
@@ -186,6 +187,36 @@ async function renderSidebar(claims: readonly RenderedClaim[]) {
       line,
       state,
       tone: toHex(toneSpan.fg),
+    }
+  }
+
+  return {
+    setup,
+    rendered,
+    async advance(ms: number) {
+      jest.advanceTimersByTime(ms)
+      await settle()
+      await setup.renderOnce()
+      return rendered()
+    },
+  }
+}
+
+async function renderStatus(claims: readonly RenderedClaim[]) {
+  const claim = claims.find((candidate) => candidate.append === STATUS_SLOT)
+  if (claim === undefined) throw new Error("status slot claim was not registered")
+  const setup = await testRender(() => claim.render({ sessionID: "test" }), { width: 40, height: 3 })
+  disposers.push(() => setup.dispose())
+  await setup.renderOnce()
+
+  const rendered = () => {
+    const spans = setup.captureSpans().lines[0]?.spans ?? []
+    const text = spans.map((span) => span.text).join("").trim()
+    const dot = spans.find((span) => span.text.includes("●"))
+    if (dot === undefined) throw new Error(`no footer dot in rendered status: ${JSON.stringify(text)}`)
+    return {
+      text,
+      tone: toHex(dot.fg),
     }
   }
 
@@ -228,6 +259,33 @@ describe("boundary-accurate schedule line", () => {
       state: "peak",
       tone: PEAK_TONE,
     })
+
+    const justAfter = await sidebar.advance(1)
+    expect(justAfter).toEqual({
+      line: "DeepSeek: peak (3h 00m)",
+      state: "peak",
+      tone: PEAK_TONE,
+    })
+
+    const oneSecondAfter = await sidebar.advance(999)
+    expect(oneSecondAfter).toEqual({
+      line: "DeepSeek: peak (3h 00m)",
+      state: "peak",
+      tone: PEAK_TONE,
+    })
+  })
+
+  test("the footer dot repaints its tone at the opening boundary", async () => {
+    const plugin = startPlugin({
+      iso: "2026-10-12T00:59:50.000Z",
+      cache: { body: MODELS, fetchedAtMs: Date.parse("2026-10-12T00:30:00.000Z") },
+    })
+    jest.advanceTimersByTime(150)
+    await settle()
+    const status = await renderStatus(plugin.claims)
+
+    expect(status.rendered()).toEqual({ text: "●", tone: URGENT_TONE })
+    expect(await status.advance(9_850)).toEqual({ text: "●", tone: PEAK_TONE })
   })
 
   test("closing a peak window at 04:00:00 UTC flips back to the off-peak state and tone on the boundary", async () => {
@@ -253,7 +311,59 @@ describe("boundary-accurate schedule line", () => {
       state: "off-peak",
       tone: CALM_TONE,
     })
+
+    const justAfter = await sidebar.advance(1)
+    expect(justAfter).toEqual({
+      line: "DeepSeek: off-peak (2h 00m)",
+      state: "off-peak",
+      tone: CALM_TONE,
+    })
   })
+
+  const aroundBoundarySetupCases = [
+    {
+      name: "one millisecond before the opening boundary",
+      iso: "2026-10-12T00:59:59.999Z",
+      initial: { line: "DeepSeek: off-peak (1m)", state: "off-peak", tone: URGENT_TONE },
+      msToBoundary: 1,
+      afterBoundary: { line: "DeepSeek: peak (3h 00m)", state: "peak", tone: PEAK_TONE },
+    },
+    {
+      name: "exactly on the opening boundary",
+      iso: "2026-10-12T01:00:00.000Z",
+      initial: { line: "DeepSeek: peak (3h 00m)", state: "peak", tone: PEAK_TONE },
+      msToBoundary: 60_000,
+      afterBoundary: { line: "DeepSeek: peak (2h 59m)", state: "peak", tone: PEAK_TONE },
+    },
+    {
+      name: "just after the opening boundary",
+      iso: "2026-10-12T01:00:00.001Z",
+      initial: { line: "DeepSeek: peak (3h 00m)", state: "peak", tone: PEAK_TONE },
+      msToBoundary: 59_999,
+      afterBoundary: { line: "DeepSeek: peak (2h 59m)", state: "peak", tone: PEAK_TONE },
+    },
+  ] as const
+
+  for (const setupCase of aroundBoundarySetupCases) {
+    test(`setup ${setupCase.name} renders the right state and updates at the next boundary`, async () => {
+      const plugin = startPlugin({
+        iso: setupCase.iso,
+        cache: { body: MODELS, fetchedAtMs: Date.parse("2026-10-12T00:30:00.000Z") },
+      })
+      const sidebar = await renderSidebar(plugin.claims)
+
+      expect(sidebar.rendered()).toEqual(setupCase.initial)
+
+      const justBefore =
+        setupCase.msToBoundary > 1
+          ? await sidebar.advance(setupCase.msToBoundary - 1)
+          : sidebar.rendered()
+      expect(justBefore).toEqual(setupCase.initial)
+
+      const atBoundary = await sidebar.advance(1)
+      expect(atBoundary).toEqual(setupCase.afterBoundary)
+    })
+  }
 
   test("each following boundary reschedules the tick and advances the countdown", async () => {
     const plugin = startPlugin({
@@ -309,18 +419,11 @@ describe("replacement timer keeps refresh behavior", () => {
     })
   })
 
-  test("a hanging fetch still aborts at the request timeout and the retry cooldown holds", async () => {
+  test("a hanging fetch still aborts at the request timeout, the retry cooldown holds and a later boundary retries", async () => {
     const plugin = startPlugin({
       iso: "2026-10-12T00:59:50.000Z",
       cache: { body: null, fetchedAtMs: 0 },
-      fetch: async (_url, init) =>
-        new Promise<CatalogResponse>((_resolve, reject) => {
-          init.signal.addEventListener(
-            "abort",
-            () => reject(new DOMException("aborted", "AbortError")),
-            { once: true },
-          )
-        }),
+      fetch: hangingFetch,
     })
     const sidebar = await renderSidebar(plugin.claims)
 
@@ -338,20 +441,22 @@ describe("replacement timer keeps refresh behavior", () => {
     const nextBoundary = await sidebar.advance(55_000)
     expect(nextBoundary.state).toBe("unknown")
     expect(plugin.fetchCalls).toHaveLength(1)
+
+    const stillCoolingDown = await sidebar.advance(240_000)
+    expect(stillCoolingDown.state).toBe("unknown")
+    expect(plugin.fetchCalls).toHaveLength(1)
+
+    const afterCooldown = await sidebar.advance(60_000)
+    expect(afterCooldown.state).toBe("unknown")
+    expect(plugin.fetchCalls).toHaveLength(2)
+    expect(plugin.fetchCalls[1]!.signal.aborted).toBe(false)
   })
 
   test("cleanup stops the boundary timer, aborts an in-flight request and releases both slots", async () => {
     const plugin = startPlugin({
       iso: "2026-10-12T00:59:50.000Z",
       cache: { body: null, fetchedAtMs: 0 },
-      fetch: async (_url, init) =>
-        new Promise<CatalogResponse>((_resolve, reject) => {
-          init.signal.addEventListener(
-            "abort",
-            () => reject(new DOMException("aborted", "AbortError")),
-            { once: true },
-          )
-        }),
+      fetch: hangingFetch,
     })
 
     expect(plugin.claims).toHaveLength(2)

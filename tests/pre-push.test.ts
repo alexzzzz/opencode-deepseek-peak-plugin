@@ -29,7 +29,12 @@ function git(args: string[], cwd: string) {
   return result
 }
 
-function createFixture() {
+interface FixtureOptions {
+  readonly files?: string[]
+  readonly gitignore?: string
+}
+
+function createFixture(options: FixtureOptions = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "peak-pre-push-"))
   tempDirs.push(root)
   const remote = path.join(root, "remote.git")
@@ -57,12 +62,15 @@ function createFixture() {
       {
         name: "@test/peak-plugin",
         version: "1.0.0",
-        files: ["dist", "src", "README.md", "LICENSE"],
+        files: options.files ?? ["dist", "src", "README.md", "LICENSE"],
       },
       null,
       2,
     )}\n`,
   )
+  if (options.gitignore !== undefined) {
+    writeFileSync(path.join(repo, ".gitignore"), options.gitignore)
+  }
   mkdirSync(path.join(repo, "src"))
   mkdirSync(path.join(repo, "dist"))
   writeFileSync(path.join(repo, "README.md"), "# fixture\n")
@@ -116,6 +124,69 @@ describe("pre-push hook", () => {
     const pushed = pushMain(repo, remote)
 
     expect(pushed.status).toBe(0)
+    expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(true)
+  }, TEST_TIMEOUT)
+
+  test("refuses gitignored untracked files under packaged paths before publishing", () => {
+    const { repo, remote } = createFixture({ gitignore: "*.tmp\ntemp/\n" })
+
+    for (const packagedPath of ["src/ignored.tmp", "dist/ignored.tmp", "src/temp/ignored.ts"]) {
+      mkdirSync(path.dirname(path.join(repo, packagedPath)), { recursive: true })
+      writeFileSync(path.join(repo, packagedPath), "ignored but packaged\n")
+
+      const pushed = pushMain(repo, remote)
+
+      expect(pushed.status).not.toBe(0)
+      expect(`${pushed.stdout}\n${pushed.stderr}`).toContain(packagedPath)
+      expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(false)
+      rmSync(path.join(repo, packagedPath))
+    }
+  }, TEST_TIMEOUT)
+
+  test("ignores gitignored untracked files outside packaged paths", () => {
+    const { repo, remote } = createFixture({ gitignore: "*.tmp\n" })
+    writeFileSync(path.join(repo, "scratch.tmp"), "not packaged\n")
+
+    const pushed = pushMain(repo, remote)
+
+    expect(pushed.status).toBe(0)
+    expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(true)
+  }, TEST_TIMEOUT)
+
+  test("matches glob entries in files when refusing untracked files", () => {
+    const { repo, remote } = createFixture({ files: ["dist/*.js", "src/**/*.ts"] })
+
+    for (const packagedPath of ["dist/extra.js", "src/nested/extra.ts"]) {
+      mkdirSync(path.dirname(path.join(repo, packagedPath)), { recursive: true })
+      writeFileSync(path.join(repo, packagedPath), "glob matched\n")
+
+      const pushed = pushMain(repo, remote)
+
+      expect(pushed.status).not.toBe(0)
+      expect(`${pushed.stdout}\n${pushed.stderr}`).toContain(packagedPath)
+      expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(false)
+      rmSync(path.join(repo, packagedPath), { recursive: true, force: true })
+    }
+
+    writeFileSync(path.join(repo, "dist", "unmatched.txt"), "outside glob\n")
+    const pushed = pushMain(repo, remote)
+    expect(pushed.status).toBe(0)
+    expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(true)
+  }, TEST_TIMEOUT)
+
+  test("honors negated files entries when refusing untracked files", () => {
+    const { repo, remote } = createFixture({ files: ["dist", "!dist/secret.*"] })
+
+    writeFileSync(path.join(repo, "dist", "other.js"), "packaged\n")
+    const refused = pushMain(repo, remote)
+    expect(refused.status).not.toBe(0)
+    expect(`${refused.stdout}\n${refused.stderr}`).toContain("dist/other.js")
+    expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(false)
+
+    rmSync(path.join(repo, "dist", "other.js"))
+    writeFileSync(path.join(repo, "dist", "secret.js"), "excluded\n")
+    const allowed = pushMain(repo, remote)
+    expect(allowed.status).toBe(0)
     expect(existsSync(path.join(repo, "publish-called.txt"))).toBe(true)
   }, TEST_TIMEOUT)
 })

@@ -305,10 +305,12 @@ function assertSupportedHost(version) {
   }
 }
 
-// src/tui.tsx
-import { jsx } from "@opentui/solid/jsx-runtime";
+// src/slots.ts
 var SIDEBAR_SLOT = "sidebar.content";
 var STATUS_SLOT = "prompt.footer.status";
+
+// src/tui.tsx
+import { jsx } from "@opentui/solid/jsx-runtime";
 var SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2";
 var NO_ENTRY = { body: null, fetchedAtMs: 0 };
 var PEAK_COLOUR = "#f76ecb";
@@ -327,23 +329,25 @@ function toneColour(context, tone) {
       return context.theme.text.muted;
   }
 }
+function reactiveText(props, read) {
+  const element = createElement("text");
+  spread(element, () => read(props.context, props.view()));
+  return element;
+}
 function PeakLine(props) {
-  const prefix = createElement("text");
-  const state = createElement("text");
-  const suffix = createElement("text");
+  const prefix = reactiveText(props, (context, view) => ({
+    fg: context.theme.text.muted,
+    children: view.prefix
+  }));
+  const state = reactiveText(props, (context, view) => ({
+    fg: toneColour(context, view.tone),
+    children: view.state
+  }));
+  const suffix = reactiveText(props, (context, view) => ({
+    fg: context.theme.text.muted,
+    children: view.suffix
+  }));
   const row = createElement("box");
-  spread(prefix, () => ({
-    fg: props.context.theme.text.muted,
-    children: props.view().prefix
-  }));
-  spread(state, () => ({
-    fg: toneColour(props.context, props.view().tone),
-    children: props.view().state
-  }));
-  spread(suffix, () => ({
-    fg: props.context.theme.text.muted,
-    children: props.view().suffix
-  }));
   spread(row, () => ({
     flexDirection: "row",
     children: [prefix, state, suffix]
@@ -356,12 +360,10 @@ function SidebarPeak(props) {
   return /* @__PURE__ */ jsx(PeakLine, { context: props.context, view: props.view });
 }
 function StatusPeak(props) {
-  const dot = createElement("text");
-  spread(dot, () => ({
-    fg: toneColour(props.context, props.view().tone),
+  return reactiveText(props, (context, view) => ({
+    fg: toneColour(context, view.tone),
     children: "\u25CF"
   }));
-  return dot;
 }
 var mod = {
   id: "deepseek-peak.tui",
