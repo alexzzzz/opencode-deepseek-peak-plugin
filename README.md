@@ -4,7 +4,7 @@ Shows whether DeepSeek is currently in a peak or off-peak rate window, and how l
 
 ## Install
 
-The package lives in the private registry `https://npm.bunny-kingsnake.ts.net/`. Install from the registry:
+The package is distributed through a private npm registry, not the public npm registry. With registry access configured:
 
 ```sh
 opencode plugin add @alexzzzz/opencode-deepseek-peak-plugin
@@ -101,6 +101,6 @@ WTFPL v2. See [LICENSE](./LICENSE).
 ## Troubleshooting
 
 - The line says `unknown`: confirm `https://opencode.ai/inference/go/v1/models` is reachable from the machine running opencode. The plugin writes nothing to the terminal, so check connectivity with `curl` or your browser. A cached entry older than 24 hours also renders `unknown`.
-- The sidebar line never appears, at any width: the plugin probably is not loaded. Follow step 1 of [docs/live-check.md](./docs/live-check.md), which explains how to publish and install the package from the registry.
+- The sidebar line never appears, at any width: the plugin is probably not loaded. See [docs/live-check.md](./docs/live-check.md) for how to confirm it is running in a live session.
 - Switching models does not change the state, because the DeepSeek models share one schedule.
 - The plugin does not name a specific model: the roster rotates, and the plugin follows the DeepSeek provider in the catalog.
