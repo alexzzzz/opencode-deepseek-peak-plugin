@@ -23,15 +23,7 @@ import {
 } from "./refresh-schedule.js"
 import { msUntilNextUtcMinuteBoundary } from "./tick-schedule.js"
 import { assertSupportedHost } from "./version-guard.js"
-
-/**
- * The only place a render slot is named. Moving the line to another slot is a
- * change to this token alone.
- */
-const SIDEBAR_SLOT = "sidebar.content"
-
-/** Fallback slot used when the sidebar slot does not mount (narrow terminals). */
-const STATUS_SLOT = "prompt.footer.status"
+import { SIDEBAR_SLOT, STATUS_SLOT } from "./slots.js"
 
 /** Durable storage key holding the last verified catalog body. */
 const SCHEDULE_CACHE_KEY = "deepseek-peak-schedule-v2"
@@ -67,6 +59,20 @@ function toneColour(context: Plugin.Context, tone: LineTone) {
 }
 
 /**
+ * A text element whose props are read through `spread`, so its getters re-run
+ * whenever the shared view changes. Plain JSX evaluates the view once and
+ * freezes the text; `spread` is what lets a boundary tick repaint the slot.
+ */
+function reactiveText<T>(
+  props: { context: Plugin.Context; view: () => ScheduleView },
+  read: (context: Plugin.Context, view: ScheduleView) => T,
+) {
+  const element = createElement("text")
+  spread(element, () => read(props.context, props.view()))
+  return element
+}
+
+/**
  * One line in the slot. It renders the shared schedule view, so the tick and a
  * completed fetch both repaint it without touching the seam.
  *
@@ -74,23 +80,19 @@ function toneColour(context: Plugin.Context, tone: LineTone) {
  * stay muted so the eye lands on the state and not on the decoration.
  */
 function PeakLine(props: { context: Plugin.Context; view: () => ScheduleView }) {
-  const prefix = createElement("text")
-  const state = createElement("text")
-  const suffix = createElement("text")
+  const prefix = reactiveText(props, (context, view) => ({
+    fg: context.theme.text.muted,
+    children: view.prefix,
+  }))
+  const state = reactiveText(props, (context, view) => ({
+    fg: toneColour(context, view.tone),
+    children: view.state,
+  }))
+  const suffix = reactiveText(props, (context, view) => ({
+    fg: context.theme.text.muted,
+    children: view.suffix,
+  }))
   const row = createElement("box")
-
-  spread(prefix, () => ({
-    fg: props.context.theme.text.muted,
-    children: props.view().prefix,
-  }))
-  spread(state, () => ({
-    fg: toneColour(props.context, props.view().tone),
-    children: props.view().state,
-  }))
-  spread(suffix, () => ({
-    fg: props.context.theme.text.muted,
-    children: props.view().suffix,
-  }))
   spread(row, () => ({
     flexDirection: "row",
     children: [prefix, state, suffix],
@@ -120,12 +122,10 @@ function SidebarPeak(props: {
  * so resizing the terminal never changes the answer.
  */
 function StatusPeak(props: { context: Plugin.Context; view: () => ScheduleView }) {
-  const dot = createElement("text")
-  spread(dot, () => ({
-    fg: toneColour(props.context, props.view().tone),
+  return reactiveText(props, (context, view) => ({
+    fg: toneColour(context, view.tone),
     children: "●",
   }))
-  return dot
 }
 
 const mod: Plugin.Definition = {

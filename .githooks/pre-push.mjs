@@ -41,15 +41,152 @@ function normalizePackagedPath(entry) {
   return entry.replace(/^\.\//, "").replace(/\/+$/, "")
 }
 
-function isPackagedPath(file, packagedPaths) {
-  return packagedPaths.some((entry) => file === entry || file.startsWith(`${entry}/`))
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-function untrackedFiles() {
-  const result = git(["ls-files", "--others", "--exclude-standard", "-z"])
-  if (result.error) fail(`git ls-files failed: ${result.error.message}`)
-  if (result.status !== 0) fail(result.stderr.trim() || `git ls-files exited with ${result.status}`)
-  return result.stdout.split("\0").filter(Boolean)
+function hasGlobMagic(pattern) {
+  return /[*?[{]/.test(pattern)
+}
+
+function expandBraces(pattern) {
+  const open = pattern.indexOf("{")
+  if (open === -1) return [pattern]
+  let depth = 0
+  let close = -1
+  for (let index = open; index < pattern.length; index++) {
+    if (pattern[index] === "{") depth += 1
+    else if (pattern[index] === "}") {
+      depth -= 1
+      if (depth === 0) {
+        close = index
+        break
+      }
+    }
+  }
+  if (close === -1) return [pattern]
+  const body = pattern.slice(open + 1, close)
+  const alternatives = []
+  let start = 0
+  depth = 0
+  for (let index = 0; index < body.length; index++) {
+    if (body[index] === "{") depth += 1
+    else if (body[index] === "}") depth -= 1
+    else if (body[index] === "," && depth === 0) {
+      alternatives.push(body.slice(start, index))
+      start = index + 1
+    }
+  }
+  alternatives.push(body.slice(start))
+  if (alternatives.length === 1) return [pattern]
+  const prefix = pattern.slice(0, open)
+  const suffix = pattern.slice(close + 1)
+  const expanded = []
+  for (const alternative of alternatives) {
+    for (const result of expandBraces(prefix + alternative + suffix)) expanded.push(result)
+  }
+  return expanded
+}
+
+function globSource(pattern) {
+  let source = ""
+  for (let index = 0; index < pattern.length; index++) {
+    const char = pattern[index]
+    if (char === "*") {
+      if (pattern[index + 1] === "*") {
+        while (pattern[index + 1] === "*") index += 1
+        if (pattern[index + 1] === "/") {
+          index += 1
+          source += "(?:.*/)?"
+        } else {
+          source += ".*"
+        }
+      } else {
+        source += "[^/]*"
+      }
+    } else if (char === "?") {
+      source += "[^/]"
+    } else if (char === "[") {
+      const match = /^\[([!^]?)([^\]]+)\]/.exec(pattern.slice(index))
+      if (match === null) {
+        source += "\\["
+      } else {
+        source += `[${match[1] === "" ? "" : "^"}${match[2].replace(/\\/g, "\\\\")}]`
+        index += match[0].length - 1
+      }
+    } else {
+      source += escapeRegExp(char)
+    }
+  }
+  return source
+}
+
+function createPathMatcher(entry) {
+  if (!hasGlobMagic(entry)) {
+    return (file) => file === entry || file.startsWith(`${entry}/`)
+  }
+  const regexes = expandBraces(entry).map((pattern) => new RegExp(`^${globSource(pattern)}$`))
+  return (file) => {
+    if (regexes.some((regex) => regex.test(file))) return true
+    let slash = file.indexOf("/")
+    while (slash !== -1) {
+      if (regexes.some((regex) => regex.test(file.slice(0, slash)))) return true
+      slash = file.indexOf("/", slash + 1)
+    }
+    return false
+  }
+}
+
+function packagedRules(pkg) {
+  const entries = ["package.json", ...(Array.isArray(pkg.files) ? pkg.files.map(String) : [])]
+  const rules = []
+  for (const raw of entries) {
+    const entry = raw.trim()
+    if (entry === "") continue
+    const negated = entry.startsWith("!")
+    const pattern = normalizePackagedPath(negated ? entry.slice(1) : entry)
+    if (pattern === "") continue
+    rules.push({ negated, pattern, matches: createPathMatcher(pattern) })
+  }
+  return rules
+}
+
+function isPackagedPath(file, rules) {
+  if (file === "package.json") return true
+  if (rules.some((rule) => rule.negated && rule.matches(file))) return false
+  return rules.some((rule) => !rule.negated && rule.matches(file))
+}
+
+function packagedSearchPaths(rules) {
+  const roots = new Set(["package.json"])
+  for (const rule of rules) {
+    if (rule.negated) continue
+    const magic = rule.pattern.search(/[*?[{]/)
+    if (magic === -1) {
+      roots.add(rule.pattern)
+      continue
+    }
+    const literal = rule.pattern.slice(0, magic)
+    const slash = literal.lastIndexOf("/")
+    roots.add(slash === -1 ? "." : literal.slice(0, slash) || ".")
+  }
+  return [...roots]
+}
+
+function untrackedFiles(rules) {
+  const roots = packagedSearchPaths(rules)
+  const files = new Set()
+  // npm's `files` whitelist overrides .gitignore, so ignored files under
+  // packaged paths can still be packed; list both sets within those roots.
+  for (const extraArgs of [["--exclude-standard"], ["--ignored", "--exclude-standard"]]) {
+    const result = git(["ls-files", "--others", ...extraArgs, "-z", "--", ...roots])
+    if (result.error) fail(`git ls-files failed: ${result.error.message}`)
+    if (result.status !== 0) fail(result.stderr.trim() || `git ls-files exited with ${result.status}`)
+    for (const file of result.stdout.split("\0")) {
+      if (file !== "") files.add(file)
+    }
+  }
+  return [...files]
 }
 
 const input = readFileSync(0, "utf8")
@@ -80,14 +217,8 @@ if (!existsSync(packageJsonPath) || !existsSync(publishScript)) {
 
 let pkg = readPackage()
 const name = pkg.name ?? "package"
-const packagedPaths = [
-  "package.json",
-  ...(Array.isArray(pkg.files) ? pkg.files.map(String) : []),
-]
-  .filter((entry) => entry !== "" && !entry.startsWith("!"))
-  .map(normalizePackagedPath)
-  .filter(Boolean)
-const untrackedPackaged = untrackedFiles().filter((file) => isPackagedPath(file, packagedPaths))
+const rules = packagedRules(pkg)
+const untrackedPackaged = untrackedFiles(rules).filter((file) => isPackagedPath(file, rules))
 if (untrackedPackaged.length > 0) {
   fail(
     `Untracked files under packaged paths would be published but are not in the pushed commit:\n${untrackedPackaged
