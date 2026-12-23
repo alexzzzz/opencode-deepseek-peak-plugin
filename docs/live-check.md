@@ -9,7 +9,7 @@ Every change to the plugin is published and installed from the private npm regis
 From the checkout commit the change and push `main`; the pre-push hook runs
 `bun run publish:registry` and, when the version is already published, commits
 `chore: release <version>` so run `git push` once more. Then in OpenCode run
-`opencode plugin update deepseek-peak` and
+`opencode plugin update @alexzzzz/opencode-deepseek-peak-plugin@latest` and
 `opencode plugin check`; the package must show `(current)`. The package ships a no-op
 server entry beside the TUI entry, so the host lists it as a server package and serves
 its TUI part from the same cached package. Do not install a local copy or shim under
