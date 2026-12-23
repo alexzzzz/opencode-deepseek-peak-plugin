@@ -3,3 +3,10 @@ node_modules/
 temp/
 .temp/
 .worktrees/
+.publish-registry.json
+.githooks/
+scripts/publish-registry.mjs
+scripts/publish-version.mjs
+scripts/publish-version.d.mts
+tests/pre-push.test.ts
+tests/publish-version.test.ts

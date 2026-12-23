@@ -26,6 +26,4 @@ Glossary and ADR conventions: `docs/agents/domain.md`.
 
 **Build.** `dist/` is committed because `opencode plugin add github:...` installs straight from the repository, so a `src/` change and a `bun run build` belong in the same commit. The build then loads the bundle it just wrote, so an entry the host cannot evaluate fails the build instead of failing at startup. See [CONTRIBUTING.md](./CONTRIBUTING.md) for what the bundle keeps external.
 
-**Publish.** Pushing `main` publishes: the pre-push hook runs `publish:registry`; when the version is taken it bumps it, commits `chore: release <version>` and stops the push, so push again. Then run `opencode plugin update @alexzzzz/opencode-deepseek-peak-plugin@latest` and `opencode plugin check`; the host loads the published package from the registry, never a local copy. Registry, hook and manual-publish procedure: "Плагины OpenCode" in the global `AGENTS.md`.
-
 **Verify.** Commands are `package.json` scripts: `bun test`, `bun run test:live`, `bun run build`, `bunx tsc --noEmit`. After changing `src/tui.tsx`, run the live check in [docs/live-check.md](./docs/live-check.md) by hand; it cannot be automated without a live opencode.
